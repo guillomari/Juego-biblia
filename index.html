@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>La Biblia - Juego Interactivo</title>
+<link href="https://fonts.googleapis.com/css2?family=MedievalSharp&family=Cinzel:wght@400;700;900&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #000;
+    color: #fff;
+    font-family: 'Crimson Text', serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    touch-action: none;
+  }
+
+  #gameContainer {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* CAMERA + CANVAS */
+  #videoElement {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    opacity: 0.35;
+    z-index: 1;
+  }
+
+  #gameCanvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 2;
+  }
+
+  /* UI OVERLAY */
+  #uiOverlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  /* LEVEL DISPLAY */
+  #levelDisplay {
+    position: absolute;
+    top: 12px; left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    pointer-events: none;
+  }
+
+  #levelTitle {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(16px, 4vw, 28px);
+    font-weight: 900;
+    text-shadow: 0 0 20px currentColor, 0 0 40px currentColor;
+    letter-spacing: 3px;
+    color: #FFD700;
+  }
+
+  #levelVerse {
+    font-family: 'Crimson Text', serif;
+    font-style: italic;
+    font-size: clamp(11px, 2.5vw, 16px);
+    color: #FFF8DC;
+    margin-top: 4px;
+    text-shadow: 0 0 10px rgba(255,215,0,0.5);
+    max-width: 80vw;
+  }
+
+  /* NARRATION BOX */
+  #narrationBox {
+    position: absolute;
+    bottom: 80px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.75);
+    border: 2px solid rgba(255,215,0,0.5);
+    border-radius: 12px;
+    padding: 12px 20px;
+    max-width: min(90vw, 600px);
+    text-align: center;
+    font-family: 'Crimson Text', serif;
+    font-size: clamp(13px, 3vw, 18px);
+    color: #FFF8DC;
+    font-style: italic;
+    line-height: 1.5;
+    box-shadow: 0 0 20px rgba(255,215,0,0.3);
+    pointer-events: none;
+    transition: opacity 0.5s;
+  }
+
+  /* PROGRESS BAR */
+  #progressContainer {
+    position: absolute;
+    bottom: 20px; left: 50%;
+    transform: translateX(-50%);
+    width: min(80vw, 400px);
+    pointer-events: none;
+  }
+
+  #progressLabel {
+    text-align: center;
+    font-family: 'Cinzel', serif;
+    font-size: clamp(10px, 2vw, 14px);
+    color: #FFD700;
+    margin-bottom: 5px;
+    letter-spacing: 1px;
+  }
+
+  #progressBar {
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,215,0,0.4);
+    border-radius: 20px;
+    height: 14px;
+    overflow: hidden;
+  }
+
+  #progressFill {
+    height: 100%;
+    border-radius: 20px;
+    background: linear-gradient(90deg, #FFD700, #FF8C00, #FFD700);
+    background-size: 200% 100%;
+    animation: shimmer 2s infinite;
+    transition: width 0.5s ease;
+    width: 0%;
+  }
+
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  /* HAND CURSOR */
+  .handCursor {
+    position: absolute;
+    width: 50px; height: 50px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,215,0,0.8), rgba(255,140,0,0.3));
+    box-shadow: 0 0 20px rgba(255,215,0,0.9), 0 0 40px rgba(255,140,0,0.5);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 15;
+    transition: transform 0.05s;
+  }
+
+  /* SPLASH SCREEN */
+  #splashScreen {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(ellipse at center, #1a0a00 0%, #000 70%);
+  }
+
+  #splashScreen h1 {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(28px, 8vw, 72px);
+    font-weight: 900;
+    color: #FFD700;
+    text-shadow: 0 0 30px #FFD700, 0 0 60px #FF8C00;
+    letter-spacing: 5px;
+    text-align: center;
+    animation: glow 3s infinite alternate;
+  }
+
+  @keyframes glow {
+    from { text-shadow: 0 0 20px #FFD700, 0 0 40px #FF8C00; }
+    to { text-shadow: 0 0 40px #FFD700, 0 0 80px #FF8C00, 0 0 120px #FFD700; }
+  }
+
+  #splashScreen p {
+    font-family: 'Crimson Text', serif;
+    font-style: italic;
+    color: #FFF8DC;
+    font-size: clamp(14px, 3vw, 22px);
+    margin: 20px 0 40px;
+    text-align: center;
+    max-width: 80vw;
+    line-height: 1.6;
+  }
+
+  #startBtn {
+    background: linear-gradient(135deg, #8B4513, #D2691E, #8B4513);
+    border: 3px solid #FFD700;
+    color: #FFD700;
+    font-family: 'Cinzel', serif;
+    font-size: clamp(16px, 3vw, 22px);
+    font-weight: 700;
+    padding: 15px 40px;
+    border-radius: 8px;
+    cursor: pointer;
+    letter-spacing: 2px;
+    box-shadow: 0 0 20px rgba(255,215,0,0.4), inset 0 0 10px rgba(0,0,0,0.3);
+    transition: all 0.3s;
+    pointer-events: all;
+  }
+
+  #startBtn:hover, #startBtn:active {
+    background: linear-gradient(135deg, #D2691E, #FFD700, #D2691E);
+    box-shadow: 0 0 40px rgba(255,215,0,0.8);
+    transform: scale(1.05);
+  }
+
+  .cross-icon {
+    font-size: clamp(40px, 10vw, 80px);
+    margin-bottom: 15px;
+    animation: float 4s ease-in-out infinite;
+  }
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-15px); }
+  }
+
+  /* LEVEL TRANSITION */
+  #levelTransition {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 80;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(ellipse, #1a0a00, #000);
+  }
+
+  #transitionTitle {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(24px, 7vw, 60px);
+    font-weight: 900;
+    color: #FFD700;
+    text-shadow: 0 0 30px #FFD700;
+    text-align: center;
+    animation: glow 2s infinite alternate;
+  }
+
+  #transitionVerse {
+    font-family: 'Crimson Text', serif;
+    font-style: italic;
+    font-size: clamp(14px, 3vw, 20px);
+    color: #FFF8DC;
+    margin-top: 15px;
+    text-align: center;
+    max-width: 70vw;
+    line-height: 1.6;
+  }
+
+  /* VICTORY SCREEN */
+  #victoryScreen {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 90;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(ellipse, #000a1a, #000);
+  }
+
+  #victoryTitle {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(22px, 6vw, 52px);
+    font-weight: 900;
+    color: #FFD700;
+    text-align: center;
+    text-shadow: 0 0 40px #FFD700;
+    margin-bottom: 15px;
+  }
+
+  #victoryMessage {
+    font-family: 'Crimson Text', serif;
+    font-style: italic;
+    color: #FFF8DC;
+    font-size: clamp(14px, 3vw, 20px);
+    text-align: center;
+    max-width: 75vw;
+    line-height: 1.7;
+    margin-bottom: 30px;
+  }
+
+  #nextLevelBtn {
+    background: linear-gradient(135deg, #00416a, #005c9e, #00416a);
+    border: 3px solid #4dc3ff;
+    color: #4dc3ff;
+    font-family: 'Cinzel', serif;
+    font-size: clamp(14px, 2.5vw, 20px);
+    font-weight: 700;
+    padding: 12px 35px;
+    border-radius: 8px;
+    cursor: pointer;
+    letter-spacing: 2px;
+    box-shadow: 0 0 20px rgba(77,195,255,0.4);
+    transition: all 0.3s;
+    pointer-events: all;
+    margin: 8px;
+  }
+
+  #nextLevelBtn:hover, #nextLevelBtn:active {
+    box-shadow: 0 0 40px rgba(77,195,255,0.8);
+    transform: scale(1.05);
+  }
+
+  /* CAMERA PERMISSION */
+  #cameraPrompt {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.9);
+    border: 2px solid #FFD700;
+    border-radius: 16px;
+    padding: 25px 30px;
+    text-align: center;
+    z-index: 50;
+    max-width: 85vw;
+  }
+
+  #cameraPrompt h3 {
+    font-family: 'Cinzel', serif;
+    color: #FFD700;
+    font-size: clamp(16px, 4vw, 22px);
+    margin-bottom: 10px;
+  }
+
+  #cameraPrompt p {
+    font-family: 'Crimson Text', serif;
+    color: #FFF8DC;
+    font-size: clamp(13px, 3vw, 16px);
+    line-height: 1.5;
+    margin-bottom: 15px;
+  }
+
+  #enableCameraBtn {
+    background: linear-gradient(135deg, #8B4513, #D2691E);
+    border: 2px solid #FFD700;
+    color: #FFD700;
+    font-family: 'Cinzel', serif;
+    font-size: clamp(13px, 2.5vw, 18px);
+    padding: 10px 28px;
+    border-radius: 8px;
+    cursor: pointer;
+    pointer-events: all;
+  }
+
+  /* PARTICLES CONTAINER */
+  #particlesLayer {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 5;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .particle {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: particleFade 1.5s ease-out forwards;
+  }
+
+  @keyframes particleFade {
+    0% { opacity: 1; transform: translate(0, 0) scale(1); }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.2); }
+  }
+
+  .emoji-particle {
+    position: absolute;
+    font-size: clamp(20px, 5vw, 36px);
+    pointer-events: none;
+    animation: emojiFloat 2s ease-out forwards;
+    z-index: 20;
+  }
+
+  @keyframes emojiFloat {
+    0% { opacity: 1; transform: translate(0, 0) scale(0.5); }
+    50% { opacity: 1; transform: translate(var(--dx), calc(var(--dy) * 0.5)) scale(1.3); }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.8); }
+  }
+
+  /* ARK BUILDER UI */
+  #arkBuilder {
+    position: absolute;
+    right: 10px; top: 50%;
+    transform: translateY(-50%);
+    background: rgba(0,0,0,0.8);
+    border: 2px solid rgba(139,69,19,0.8);
+    border-radius: 12px;
+    padding: 12px;
+    z-index: 12;
+    pointer-events: none;
+    min-width: 120px;
+  }
+
+  #arkBuilder h4 {
+    font-family: 'Cinzel', serif;
+    color: #D2691E;
+    font-size: clamp(10px, 2vw, 14px);
+    text-align: center;
+    margin-bottom: 8px;
+    letter-spacing: 1px;
+  }
+
+  .arkItem {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 5px 0;
+    font-size: clamp(10px, 2vw, 14px);
+    color: #FFF8DC;
+    font-family: 'Crimson Text', serif;
+  }
+
+  .arkItemBar {
+    width: 60px;
+    height: 8px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-left: 6px;
+  }
+
+  .arkItemFill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.4s;
+  }
+
+  /* LEVEL SELECTOR (for replay) */
+  #levelSelector {
+    position: absolute;
+    bottom: 15px; right: 15px;
+    display: flex;
+    gap: 6px;
+    z-index: 15;
+    pointer-events: all;
+  }
+
+  .levelDot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+    border: 1px solid rgba(255,215,0,0.3);
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+
+  .levelDot.active {
+    background: #FFD700;
+    box-shadow: 0 0 8px #FFD700;
+  }
+
+  .levelDot.completed {
+    background: rgba(255,215,0,0.5);
+  }
+
+  /* SCORE / STATS */
+  #statsBar {
+    position: absolute;
+    top: 12px; right: 12px;
+    display: flex;
+    gap: 10px;
+    z-index: 15;
+    pointer-events: none;
+  }
+
+  .statItem {
+    background: rgba(0,0,0,0.6);
+    border: 1px solid rgba(255,215,0,0.4);
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-family: 'Cinzel', serif;
+    font-size: clamp(9px, 2vw, 13px);
+    color: #FFD700;
+    letter-spacing: 1px;
+  }
+
+  /* INSTRUCTION TOOLTIP */
+  #instructionTooltip {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.85);
+    border: 2px solid rgba(255,215,0,0.6);
+    border-radius: 16px;
+    padding: 20px 28px;
+    text-align: center;
+    z-index: 20;
+    pointer-events: none;
+    max-width: 80vw;
+    animation: fadeInOut 4s forwards;
+  }
+
+  @keyframes fadeInOut {
+    0% { opacity: 0; }
+    15% { opacity: 1; }
+    75% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  #instructionTooltip .emoji { font-size: 32px; margin-bottom: 8px; display: block; }
+  #instructionTooltip h3 { font-family: 'Cinzel', serif; color: #FFD700; font-size: clamp(14px, 3vw, 20px); margin-bottom: 8px; }
+  #instructionTooltip p { font-family: 'Crimson Text', serif; color: #FFF8DC; font-size: clamp(12px, 2.5vw, 16px); line-height: 1.5; }
+
+  /* Responsive helpers */
+  @media (max-width: 480px) {
+    #arkBuilder { min-width: 90px; }
+    .arkItemBar { width: 40px; }
+  }
+
+  @media (orientation: landscape) and (max-height: 500px) {
+    #narrationBox { bottom: 55px; padding: 8px 14px; font-size: 12px; }
+    #progressContainer { bottom: 10px; }
+    #levelDisplay { top: 6px; }
+  }
+</style>
+</head>
+<body>
+<div id="gameContainer">
+  <!-- Background video (camera) -->
+  <video id="videoElement" autoplay muted playsinline></video>
+
+  <!-- Game canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Particles -->
+  <div id="particlesLayer"></div>
+
+  <!-- Hand cursors -->
+  <div id="handLeft" class="handCursor" style="display:none"></div>
+  <div id="handRight" class="handCursor" style="display:none"></div>
+
+  <!-- UI -->
+  <div id="uiOverlay">
+    <div id="levelDisplay">
+      <div id="levelTitle">EN EL PRINCIPIO</div>
+      <div id="levelVerse">"En el principio creó Dios los cielos y la tierra" — Génesis 1:1</div>
+    </div>
+
+    <div id="statsBar">
+      <div class="statItem" id="scoreDisplay">✨ 0</div>
+    </div>
+
+    <div id="narrationBox" style="opacity:0">...</div>
+
+    <div id="progressContainer">
+      <div id="progressLabel">PROGRESO</div>
+      <div id="progressBar"><div id="progressFill"></div></div>
+    </div>
+
+    <!-- Ark builder (level 3 only) -->
+    <div id="arkBuilder" style="display:none">
+      <h4>⛵ EL ARCA</h4>
+      <div class="arkItem">
+        🪵 Tablas
+        <div class="arkItemBar"><div class="arkItemFill" id="plankFill" style="width:0%;background:#8B4513"></div></div>
+      </div>
+      <div class="arkItem">
+        🔨 Clavos
+        <div class="arkItemBar"><div class="arkItemFill" id="nailFill" style="width:0%;background:#888"></div></div>
+      </div>
+      <div class="arkItem">
+        🦁 Animales
+        <div class="arkItemBar"><div class="arkItemFill" id="animalFill" style="width:0%;background:#228B22"></div></div>
+      </div>
+    </div>
+
+    <!-- Level dots -->
+    <div id="levelSelector"></div>
+  </div>
+
+  <!-- SPLASH SCREEN -->
+  <div id="splashScreen">
+    <div class="cross-icon">✝️</div>
+    <h1>LA BIBLIA</h1>
+    <p>Usa tus manos para revivir<br>las grandes historias sagradas</p>
+    <button id="startBtn" onclick="startGame()">✨ COMENZAR ✨</button>
+  </div>
+
+  <!-- CAMERA PROMPT -->
+  <div id="cameraPrompt" style="display:none">
+    <h3>📷 Activa tu Cámara</h3>
+    <p>Para jugar necesitas usar tus manos.<br>Permite el acceso a la cámara cuando el navegador lo pida.</p>
+    <button id="enableCameraBtn" onclick="initCamera()">📷 Activar Cámara</button>
+  </div>
+
+  <!-- LEVEL TRANSITION -->
+  <div id="levelTransition">
+    <div id="transitionEmoji" style="font-size:60px;margin-bottom:15px">✨</div>
+    <div id="transitionTitle">NIVEL COMPLETADO</div>
+    <div id="transitionVerse">Cargando el siguiente capítulo...</div>
+  </div>
+
+  <!-- VICTORY SCREEN -->
+  <div id="victoryScreen">
+    <div id="victoryEmoji" style="font-size:60px;margin-bottom:15px">🏆</div>
+    <div id="victoryTitle">¡COMPLETADO!</div>
+    <div id="victoryMessage">Has completado este capítulo de la Biblia</div>
+    <button id="nextLevelBtn" onclick="goNextLevel()">Siguiente Capítulo ➤</button>
+    <button id="replayBtn" class="nextLevelBtn" onclick="replayLevel()" style="background:linear-gradient(135deg,#1a4a1a,#2a7a2a);border:3px solid #4dff4d;color:#4dff4d;font-family:Cinzel,serif;font-size:clamp(14px,2.5vw,20px);font-weight:700;padding:12px 35px;border-radius:8px;cursor:pointer;letter-spacing:2px;margin:8px;pointer-events:all;">↺ Jugar de nuevo</button>
+  </div>
+</div>
+
+<!-- MediaPipe -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/hands.js" crossorigin="anonymous"></script>
+
+<script>
+// ============================================================
+//  BIBLE GAME - Guillermo 2025
+// ============================================================
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const video = document.getElementById('videoElement');
+const particlesLayer = document.getElementById('particlesLayer');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ---- GAME STATE ----
+let gameState = {
+  level: 0,
+  progress: 0,
+  maxProgress: 100,
+  score: 0,
+  hands: [],
+  elements: [],
+  particles: [],
+  narrationTimer: 0,
+  narrationIndex: 0,
+  running: false,
+  levelCompleted: false,
+  cooldown: 0
+};
+
+// ---- LEVEL DATA ----
+const LEVELS = [
+  {
+    id: 1,
+    title: "GÉNESIS — LA CREACIÓN",
+    emoji: "🌍",
+    verse: '"En el principio creó Dios los cielos y la tierra" — Génesis 1:1',
+    instruction: "✋ Mueve tus manos para crear el mundo",
+    bgColors: ['#000010', '#000828', '#001040'],
+    color: '#4488FF',
+    maxProgress: 60,
+    narrations: [
+      '"Y dijo Dios: Sea la luz..."',
+      '"Y separó Dios la luz de las tinieblas..."',
+      '"Y llamó Dios a lo seco Tierra..."',
+      '"Y dijo Dios: Produzca la tierra hierba verde..."',
+      '"E hizo Dios los dos grandes luminares..."',
+      '"Produzca la tierra seres vivientes..."',
+      '"Y fue la tarde y la mañana..."',
+      '"Y vio Dios todo lo que había hecho, y era bueno en gran manera."'
+    ],
+    creationEmojis: ['☀️','🌙','⭐','💧','🌊','🌍','🌿','🌳','🌸','🦋','🐦','🐬','🦁','🌈']
+  },
+  {
+    id: 2,
+    title: "LA CAÍDA",
+    emoji: "🍎",
+    verse: '"Y tomó del fruto y comió, y dio también a su marido..." — Génesis 3:6',
+    instruction: "🍎 Toca el fruto prohibido... si te atreves",
+    bgColors: ['#100000', '#200808', '#300010'],
+    color: '#FF4444',
+    maxProgress: 50,
+    narrations: [
+      '"Y la serpiente era astuta, más que todos los animales..."',
+      '"¿Con que Dios os ha dicho que no comáis...?"',
+      '"Y vio la mujer que el árbol era bueno para comer..."',
+      '"Y tomó del fruto y comió..."',
+      '"Y oyeron la voz de Dios que se paseaba en el huerto..."',
+      '"¿Dónde estás tú?"',
+      '"Maldita será la tierra por tu causa..."',
+      '"Y lo sacó Jehová del Jardín del Edén..."'
+    ],
+    creationEmojis: ['🍎','🐍','😰','💔','🌑','💨','🌪️','😢','🍂','🌵']
+  },
+  {
+    id: 3,
+    title: "EL ARCA DE NOÉ",
+    emoji: "⛵",
+    verse: '"Hazte un arca de madera de gofer..." — Génesis 6:14',
+    instruction: "🪵 Mueve tus manos para construir el Arca",
+    bgColors: ['#041008', '#061a10', '#082818'],
+    color: '#8B4513',
+    maxProgress: 28,
+    narrations: [
+      '"Y vio Jehová que la maldad de los hombres era mucha..."',
+      '"Hazte un arca de madera de gofer..."',
+      '"Y de todo lo que vive, de toda carne, dos de cada especie..."',
+      '"Meterás en el arca..."',
+      '"Y el diluvio fue sobre la tierra cuarenta días..."',
+      '"Mas Dios se acordó de Noé y de todos los animales..."',
+      '"Y reposo el arca en el mes séptimo..."',
+      '"Y apareció el arcoíris en las nubes..."'
+    ],
+    arkItems: { planks: { count: 0, max: 10, emoji: '🪵' }, nails: { count: 0, max: 10, emoji: '🔨' }, animals: { count: 0, max: 8, emoji: '🦁' } }
+  },
+  {
+    id: 4,
+    title: "EL ÉXODO",
+    emoji: "⛰️",
+    verse: '"Yo soy Jehová tu Dios, que te saqué de la tierra de Egipto..." — Éxodo 20:2',
+    instruction: "🙌 Levanta las manos para abrir el Mar Rojo",
+    bgColors: ['#100800', '#201500', '#302500'],
+    color: '#FFB000',
+    maxProgress: 60,
+    narrations: [
+      '"Y Faraón tenía esclavizados a los hijos de Israel..."',
+      '"Y Moisés fue enviado por Dios..."',
+      '"Deja ir a mi pueblo..."',
+      '"Y las diez plagas cayeron sobre Egipto..."',
+      '"Y partieron los hijos de Israel..."',
+      '"Y extendió Moisés su mano sobre el mar..."',
+      '"Y Jehová hizo que el mar se retirase..."',
+      '"Y los israelitas cruzaron por medio del mar en seco."'
+    ],
+    creationEmojis: ['🏛️','🪨','🌊','🐸','🌑','🎺','🏃','✨','🌊','⛰️','🌅']
+  },
+  {
+    id: 5,
+    title: "DAVID Y GOLIAT",
+    emoji: "⚔️",
+    verse: '"Jehová te entregará hoy en mi mano..." — 1 Samuel 17:46',
+    instruction: "🗡️ Baja la mano rápidamente para lanzar la piedra",
+    bgColors: ['#080010', '#100020', '#180030'],
+    color: '#AA44FF',
+    maxProgress: 10,
+    narrations: [
+      '"Y salió el filisteo Goliat de Gat, cuya altura era de seis codos..."',
+      '"¿Soy yo acaso perro, para que vengas a mí con palos?"',
+      '"Y David dijo a Goliat: Tú vienes a mí con espada..."',
+      '"Mas yo vengo a ti en el nombre de Jehová de los ejércitos..."',
+      '"Y metió David su mano en la bolsa y tomó de allí una piedra..."',
+      '"E hirió al filisteo en la frente..."',
+      '"Y cayó Goliat en tierra sobre su rostro..."',
+      '"Y vieron todos los filisteos y huyeron."'
+    ]
+  },
+  {
+    id: 6,
+    title: "EL NACIMIENTO DE JESÚS",
+    emoji: "⭐",
+    verse: '"Porque os ha nacido hoy, en la ciudad de David, un Salvador..." — Lucas 2:11',
+    instruction: "🙏 Mueve tus manos para celebrar el nacimiento",
+    bgColors: ['#000818', '#001030', '#002050'],
+    color: '#FFFFFF',
+    maxProgress: 40,
+    narrations: [
+      '"Y aconteció que en aquellos días salió un decreto de Augusto César..."',
+      '"Y José subió desde Galilea... a la ciudad de David, que se llama Belén..."',
+      '"Y dio a luz a su hijo primogénito..."',
+      '"Y le envolvió en pañales y le acostó en un pesebre..."',
+      '"Había pastores en la misma región que velaban y guardaban..."',
+      '"El ángel les dijo: No temáis; porque os doy nuevas de gran gozo..."',
+      '"Y los pastores fueron aprisa y hallaron a María, a José y al niño..."',
+      '"Y los magos de Oriente siguieron la estrella hasta donde estaba el niño..."'
+    ],
+    creationEmojis: ['⭐','🌟','👼','🎁','🕊️','🙏','✨','💫','🎶','🎠','🌙']
+  }
+];
+
+let currentLevelData = LEVELS[0];
+let arkData = { planks: 0, nails: 0, animals: 0 };
+let lastHandY = [null, null];
+let goliatHP = 10;
+let seaProgress = 0;
+
+// ---- AUDIO ----
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx;
+
+function playTone(freq, type = 'sine', duration = 0.3, vol = 0.15) {
+  if (!audioCtx) return;
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch(e) {}
+}
+
+function playChord(freqs) {
+  freqs.forEach((f, i) => setTimeout(() => playTone(f, 'sine', 0.5, 0.08), i * 80));
+}
+
+// ---- MEDIAPIPE HANDS ----
+let hands;
+let cameraReady = false;
+
+function initMediaPipe() {
+  hands = new Hands({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/${file}`
+  });
+  hands.setOptions({
+    maxNumHands: 2,
+    modelComplexity: 0,
+    minDetectionConfidence: 0.6,
+    minTrackingConfidence: 0.5
+  });
+  hands.onResults(onHandResults);
+}
+
+function onHandResults(results) {
+  gameState.hands = [];
+  const hL = document.getElementById('handLeft');
+  const hR = document.getElementById('handRight');
+  hL.style.display = 'none';
+  hR.style.display = 'none';
+
+  if (results.multiHandLandmarks) {
+    results.multiHandLandmarks.forEach((landmarks, idx) => {
+      const wrist = landmarks[0];
+      // Mirror x for display (camera is mirrored)
+      const x = (1 - wrist.x) * W;
+      const y = wrist.y * H;
+      gameState.hands.push({ x, y, landmarks, idx });
+
+      const el = idx === 0 ? hR : hL;
+      el.style.display = 'block';
+      el.style.left = x + 'px';
+      el.style.top = y + 'px';
+    });
+  }
+}
+
+async function initCamera() {
+  document.getElementById('cameraPrompt').style.display = 'none';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    video.onloadedmetadata = () => {
+      video.play();
+      cameraReady = true;
+      initMediaPipe();
+      const camera = new Camera(video, {
+        onFrame: async () => {
+          if (hands) await hands.send({ image: video });
+        },
+        width: 640,
+        height: 480
+      });
+      camera.start();
+    };
+  } catch (err) {
+    console.warn('Camera error:', err);
+    // Fallback: mouse/touch controls
+    enableMouseFallback();
+  }
+}
+
+function enableMouseFallback() {
+  document.addEventListener('mousemove', (e) => {
+    gameState.hands = [{ x: e.clientX, y: e.clientY, idx: 0 }];
+    const hR = document.getElementById('handRight');
+    hR.style.display = 'block';
+    hR.style.left = e.clientX + 'px';
+    hR.style.top = e.clientY + 'px';
+  });
+  document.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    gameState.hands = [];
+    Array.from(e.touches).forEach((t, i) => {
+      gameState.hands.push({ x: t.clientX, y: t.clientY, idx: i });
+    });
+    if (gameState.hands[0]) {
+      const hR = document.getElementById('handRight');
+      hR.style.display = 'block';
+      hR.style.left = gameState.hands[0].x + 'px';
+      hR.style.top = gameState.hands[0].y + 'px';
+    }
+  }, { passive: false });
+}
+
+// ---- PARTICLES ----
+function spawnEmojiParticle(x, y, emoji) {
+  const el = document.createElement('div');
+  el.className = 'emoji-particle';
+  el.textContent = emoji;
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  const dx = (Math.random() - 0.5) * 120;
+  const dy = -(Math.random() * 100 + 40);
+  el.style.setProperty('--dx', dx + 'px');
+  el.style.setProperty('--dy', dy + 'px');
+  particlesLayer.appendChild(el);
+  setTimeout(() => el.remove(), 2000);
+}
+
+function spawnGlowParticles(x, y, color, count = 8) {
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('div');
+    el.className = 'particle';
+    const size = Math.random() * 12 + 6;
+    el.style.cssText = `left:${x}px;top:${y}px;width:${size}px;height:${size}px;background:${color};box-shadow:0 0 ${size}px ${color};`;
+    const dx = (Math.random() - 0.5) * 100;
+    const dy = (Math.random() - 0.5) * 100;
+    el.style.setProperty('--dx', dx + 'px');
+    el.style.setProperty('--dy', dy + 'px');
+    particlesLayer.appendChild(el);
+    setTimeout(() => el.remove(), 1500);
+  }
+}
+
+// ---- CANVAS BACKGROUND ----
+let bgAngle = 0;
+function drawBackground(colors) {
+  bgAngle += 0.002;
+  const grd = ctx.createRadialGradient(W/2 + Math.cos(bgAngle)*100, H/2 + Math.sin(bgAngle)*80, 0, W/2, H/2, W);
+  grd.addColorStop(0, colors[0]);
+  grd.addColorStop(0.5, colors[1]);
+  grd.addColorStop(1, colors[2]);
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// ---- STAR FIELD ----
+let stars = [];
+function initStars() {
+  stars = [];
+  for (let i = 0; i < 150; i++) {
+    stars.push({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.5 + 0.3, twinkle: Math.random() * Math.PI * 2, speed: Math.random() * 0.02 + 0.005 });
+  }
+}
+initStars();
+
+function drawStars(alpha = 0.7) {
+  stars.forEach(s => {
+    s.twinkle += s.speed;
+    const a = (Math.sin(s.twinkle) * 0.4 + 0.6) * alpha;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+// ---- LEVEL-SPECIFIC DRAWING ----
+let levelElements = [];
+let createdCount = 0;
+let lastSpawnTime = 0;
+
+function initLevel(levelIndex) {
+  gameState.level = levelIndex;
+  gameState.progress = 0;
+  gameState.levelCompleted = false;
+  gameState.narrationIndex = 0;
+  gameState.narrationTimer = 0;
+  gameState.cooldown = 0;
+  levelElements = [];
+  createdCount = 0;
+  currentLevelData = LEVELS[levelIndex];
+  bgAngle = 0;
+  lastSpawnTime = 0;
+
+  // Reset ark
+  if (levelIndex === 2) {
+    arkData = { planks: 0, nails: 0, animals: 0 };
+    document.getElementById('arkBuilder').style.display = 'block';
+    updateArkUI();
+  } else {
+    document.getElementById('arkBuilder').style.display = 'none';
+  }
+
+  // Reset Goliat
+  if (levelIndex === 4) {
+    goliatHP = currentLevelData.maxProgress;
+  }
+
+  if (levelIndex === 3) seaProgress = 0;
+
+  // Update UI
+  document.getElementById('levelTitle').textContent = currentLevelData.title;
+  document.getElementById('levelVerse').textContent = currentLevelData.verse;
+  document.getElementById('progressFill').style.width = '0%';
+  updateNarration(0);
+  updateLevelDots();
+  showInstruction(currentLevelData.emoji, currentLevelData.title, currentLevelData.instruction);
+}
+
+function showInstruction(emoji, title, text) {
+  const old = document.querySelector('.instruction-tooltip-instance');
+  if (old) old.remove();
+  const el = document.createElement('div');
+  el.className = 'instruction-tooltip-instance';
+  el.id = 'instructionTooltip';
+  el.innerHTML = `<span class="emoji">${emoji}</span><h3>${title}</h3><p>${text}</p>`;
+  el.style.cssText = `position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.85);border:2px solid rgba(255,215,0,0.6);border-radius:16px;padding:20px 28px;text-align:center;z-index:20;pointer-events:none;max-width:80vw;animation:fadeInOut 4s forwards;`;
+  document.getElementById('gameContainer').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+function updateNarration(idx) {
+  const box = document.getElementById('narrationBox');
+  const narrations = currentLevelData.narrations;
+  const text = narrations[idx % narrations.length];
+  box.style.opacity = '0';
+  setTimeout(() => {
+    box.textContent = text;
+    box.style.opacity = '1';
+  }, 300);
+}
+
+function updateProgress(val) {
+  const max = currentLevelData.maxProgress;
+  gameState.progress = Math.min(val, max);
+  const pct = (gameState.progress / max) * 100;
+  document.getElementById('progressFill').style.width = pct + '%';
+
+  // Cycle narrations
+  const narIdx = Math.floor((gameState.progress / max) * currentLevelData.narrations.length);
+  if (narIdx !== gameState.narrationIndex) {
+    gameState.narrationIndex = narIdx;
+    updateNarration(narIdx);
+    playChord([300 + narIdx * 40, 370 + narIdx * 40, 440 + narIdx * 40]);
+  }
+
+  if (gameState.progress >= max && !gameState.levelCompleted) {
+    gameState.levelCompleted = true;
+    setTimeout(showVictoryScreen, 1200);
+  }
+}
+
+// ---- LEVEL 1: GENESIS ----
+function updateGenesis(now) {
+  if (gameState.hands.length === 0) return;
+  if (gameState.cooldown > 0) { gameState.cooldown--; return; }
+
+  gameState.hands.forEach(h => {
+    // Draw glow at hand position on canvas
+    const grad = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, 80);
+    grad.addColorStop(0, 'rgba(100,180,255,0.3)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, 80, 0, Math.PI*2);
+    ctx.fill();
+  });
+
+  // Spawn emoji on movement
+  if (now - lastSpawnTime > 400 && gameState.hands.length > 0) {
+    const h = gameState.hands[Math.floor(Math.random() * gameState.hands.length)];
+    const emojis = currentLevelData.creationEmojis;
+    const emoji = emojis[Math.floor(Math.random() * emojis.length)];
+    spawnEmojiParticle(h.x + (Math.random()-0.5)*80, h.y + (Math.random()-0.5)*80, emoji);
+    spawnGlowParticles(h.x, h.y, 'rgba(100,200,255,0.8)', 5);
+    playTone(200 + Math.random() * 400, 'sine', 0.3, 0.07);
+    updateProgress(gameState.progress + 1);
+    gameState.cooldown = 8;
+    lastSpawnTime = now;
+    createdCount++;
+    gameState.score += 10;
+    document.getElementById('scoreDisplay').textContent = '✨ ' + gameState.score;
+  }
+
+  // Draw floating elements on canvas
+  drawStars(0.5);
+  drawLightRays();
+}
+
+function drawLightRays() {
+  const cx = W / 2, cy = H / 2;
+  const count = 12;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + bgAngle;
+    const len = Math.min(W, H) * 0.4;
+    ctx.save();
+    ctx.globalAlpha = 0.04 + Math.sin(bgAngle * 3 + i) * 0.02;
+    ctx.strokeStyle = currentLevelData.color;
+    ctx.lineWidth = 30;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(angle) * len, cy + Math.sin(angle) * len);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ---- LEVEL 2: THE FALL ----
+let appleElement = null;
+function updateFall(now) {
+  // Show apple
+  if (!appleElement) {
+    appleElement = {
+      x: W / 2 + (Math.random()-0.5)*100,
+      y: H * 0.3,
+      size: Math.min(W, H) * 0.1,
+      pulsate: 0
+    };
+  }
+  appleElement.pulsate += 0.05;
+  const pulse = Math.sin(appleElement.pulsate) * 5;
+  const size = appleElement.size + pulse;
+
+  // Draw dark tree
+  ctx.save();
+  ctx.fillStyle = '#1a0800';
+  ctx.beginPath();
+  ctx.arc(W/2, H*0.45, H*0.35, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#0d0500';
+  ctx.fillRect(W/2-15, H*0.45, 30, H*0.4);
+  ctx.restore();
+
+  // Draw apple
+  ctx.save();
+  ctx.font = `${size}px Arial`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#FF0000';
+  ctx.shadowBlur = 20;
+  ctx.fillText('🍎', appleElement.x, appleElement.y);
+  ctx.restore();
+
+  // Draw serpent
+  drawSerpent(now);
+
+  // Check if hand touches apple
+  if (gameState.hands.length > 0 && gameState.cooldown === 0) {
+    const h = gameState.hands[0];
+    const dist = Math.hypot(h.x - appleElement.x, h.y - appleElement.y);
+    if (dist < size * 0.8) {
+      spawnEmojiParticle(appleElement.x, appleElement.y, '💔');
+      spawnGlowParticles(appleElement.x, appleElement.y, 'rgba(255,0,0,0.8)', 10);
+      playTone(150, 'sawtooth', 0.5, 0.1);
+      updateProgress(gameState.progress + 1);
+      gameState.cooldown = 25;
+      gameState.score += 15;
+      document.getElementById('scoreDisplay').textContent = '✨ ' + gameState.score;
+
+      // Scatter falling leaves
+      const emojis = currentLevelData.creationEmojis;
+      for (let i = 0; i < 4; i++) {
+        setTimeout(() => {
+          const emoji = emojis[Math.floor(Math.random() * emojis.length)];
+          spawnEmojiParticle(W/2 + (Math.random()-0.5)*200, H*0.3, emoji);
+        }, i * 150);
+      }
+    }
+  }
+
+  drawStars(0.2);
+  if (gameState.cooldown > 0) gameState.cooldown--;
+}
+
+function drawSerpent(now) {
+  ctx.save();
+  ctx.strokeStyle = '#3a6e00';
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  const t = now / 1000;
+  for (let i = 0; i < 50; i++) {
+    const px = W*0.2 + i * 8;
+    const py = H*0.55 + Math.sin(i * 0.3 + t * 2) * 20;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  ctx.font = '20px Arial';
+  ctx.fillText('🐍', W*0.2 + 10, H*0.55 + Math.sin(t*2)*20 - 10);
+  ctx.restore();
+}
+
+// ---- LEVEL 3: NOAH'S ARK ----
+function updateArk(now) {
+  drawArkScene();
+
+  if (gameState.hands.length === 0) return;
+  if (gameState.cooldown > 0) { gameState.cooldown--; return; }
+
+  if (now - lastSpawnTime > 350) {
+    const h = gameState.hands[Math.floor(Math.random() * gameState.hands.length)];
+    const roll = Math.random();
+    let type, emoji, color;
+    if (roll < 0.4 && arkData.planks < 10) {
+      type = 'planks'; emoji = '🪵'; color = '#8B4513'; arkData.planks++;
+    } else if (roll < 0.7 && arkData.nails < 10) {
+      type = 'nails'; emoji = '🔨'; color = '#888'; arkData.nails++;
+    } else if (arkData.animals < 8) {
+      const animals = ['🦁','🐘','🦒','🦓','🐊','🐻','🦅','🐬'];
+      type = 'animals'; emoji = animals[arkData.animals]; color = '#228B22'; arkData.animals++;
+    } else {
+      return;
+    }
+
+    spawnEmojiParticle(h.x, h.y, emoji);
+    spawnGlowParticles(h.x, h.y, color, 6);
+    playTone(type === 'planks' ? 260 : type === 'nails' ? 360 : 440, 'triangle', 0.25, 0.1);
+    updateArkUI();
+
+    const total = arkData.planks + arkData.nails + arkData.animals;
+    updateProgress(total);
+    gameState.cooldown = 12;
+    lastSpawnTime = now;
+    gameState.score += 20;
+    document.getElementById('scoreDisplay').textContent = '✨ ' + gameState.score;
+  }
+}
+
+function updateArkUI() {
+  document.getElementById('plankFill').style.width = (arkData.planks / 10 * 100) + '%';
+  document.getElementById('nailFill').style.width = (arkData.nails / 10 * 100) + '%';
+  document.getElementById('animalFill').style.width = (arkData.animals / 8 * 100) + '%';
+}
+
+function drawArkScene() {
+  // Sky gradient
+  const skyGrd = ctx.createLinearGradient(0, 0, 0, H);
+  skyGrd.addColorStop(0, '#041008');
+  skyGrd.addColorStop(0.6, '#0a2015');
+  skyGrd.addColorStop(1, '#1a3010');
+  ctx.fillStyle = skyGrd;
+  ctx.fillRect(0, 0, W, H);
+
+  drawStars(0.3);
+
+  // Water
+  const wY = H * 0.65;
+  ctx.save();
+  const waterGrd = ctx.createLinearGradient(0, wY, 0, H);
+  waterGrd.addColorStop(0, '#0a2840');
+  waterGrd.addColorStop(1, '#020810');
+  ctx.fillStyle = waterGrd;
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += 20) {
+    const y = wY + Math.sin(x * 0.02 + bgAngle * 2) * 8;
+    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Ark
+  const arkProgress = (arkData.planks + arkData.nails + arkData.animals) / 28;
+  const arkW = Math.min(W * 0.5, 300) * (0.3 + arkProgress * 0.7);
+  const arkH = arkW * 0.35;
+  const arkX = W * 0.3 - arkW / 2;
+  const arkY = wY - arkH * 0.6;
+
+  ctx.save();
+  // Hull
+  ctx.fillStyle = `rgba(101,67,33,${0.4 + arkProgress * 0.6})`;
+  ctx.strokeStyle = `rgba(139,90,43,${0.5 + arkProgress * 0.5})`;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(arkX, arkY);
+  ctx.lineTo(arkX + arkW, arkY);
+  ctx.lineTo(arkX + arkW * 1.05, arkY + arkH);
+  ctx.lineTo(arkX - arkW * 0.05, arkY + arkH);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Cabin
+  if (arkProgress > 0.2) {
+    ctx.fillStyle = `rgba(80,50,20,${arkProgress})`;
+    ctx.fillRect(arkX + arkW*0.2, arkY - arkH*0.6, arkW*0.6, arkH*0.6);
+    ctx.strokeRect(arkX + arkW*0.2, arkY - arkH*0.6, arkW*0.6, arkH*0.6);
+  }
+
+  // Plank lines
+  for (let i = 0; i < arkData.planks; i++) {
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = '#8B4513';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(arkX, arkY + (i * arkH / 10));
+    ctx.lineTo(arkX + arkW, arkY + (i * arkH / 10));
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Animals queue
+  const animalEmojis = ['🦁','🐘','🦒','🦓','🐊','🐻','🦅','🐬'];
+  ctx.save();
+  for (let i = 0; i < arkData.animals; i++) {
+    ctx.font = `${Math.min(W, H) * 0.035}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.globalAlpha = 0.8;
+    ctx.fillText(animalEmojis[i], arkX + arkW * 0.3 + i * 25, arkY + arkH * 0.5);
+  }
+  ctx.restore();
+
+  // Clouds + rain
+  drawRainClouds();
+}
+
+function drawRainClouds() {
+  const cloudPositions = [{x:0.1},{x:0.45},{x:0.75},{x:0.9}];
+  cloudPositions.forEach(c => {
+    const cx = c.x * W;
+    const cy = H * 0.15 + Math.sin(bgAngle + cx) * 10;
+    ctx.save();
+    ctx.fillStyle = 'rgba(80,80,100,0.6)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 40, 0, Math.PI*2);
+    ctx.arc(cx+30, cy-10, 30, 0, Math.PI*2);
+    ctx.arc(cx-30, cy-5, 25, 0, Math.PI*2);
+    ctx.fill();
+
+    // Rain
+    ctx.strokeStyle = 'rgba(100,150,255,0.4)';
+    ctx.lineWidth = 1.5;
+    for (let r = -3; r <= 3; r++) {
+      const ry = (Date.now() / 100 + r * 40 + cx) % (H * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(cx + r * 12, cy + 35 + ry);
+      ctx.lineTo(cx + r * 12 - 5, cy + 50 + ry);
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+}
+
+// ---- LEVEL 4: EXODUS ----
+function updateExodus(now) {
+  drawDesertScene(now);
+
+  // Check hand raised (Y < 30% of screen)
+  if (gameState.hands.length > 0 && gameState.cooldown === 0) {
+    const anyRaised = gameState.hands.some(h => h.y < H * 0.4);
+    if (anyRaised) {
+      seaProgress = Math.min(seaProgress + 0.015, 1);
+      updateProgress(Math.floor(seaProgress * currentLevelData.maxProgress));
+      playTone(300 + seaProgress * 200, 'sine', 0.1, 0.05);
+      spawnGlowParticles(W/2, H*0.5, 'rgba(100,200,255,0.6)', 3);
+      gameState.score += 1;
+      document.getElementById('scoreDisplay').textContent = '✨ ' + gameState.score;
+    } else {
+      seaProgress = Math.max(seaProgress - 0.003, 0);
+    }
+  }
+}
+
+function drawDesertScene(now) {
+  // Sky
+  const skyGrd = ctx.createLinearGradient(0, 0, 0, H);
+  skyGrd.addColorStop(0, '#100800');
+  skyGrd.addColorStop(0.5, '#200f00');
+  skyGrd.addColorStop(1, '#0a0500');
+  ctx.fillStyle = skyGrd;
+  ctx.fillRect(0, 0, W, H);
+  drawStars(0.4);
+
+  // Sun/Moon
+  ctx.save();
+  ctx.fillStyle = '#FFB000';
+  ctx.shadowColor = '#FFB000';
+  ctx.shadowBlur = 40;
+  ctx.beginPath();
+  ctx.arc(W*0.15, H*0.15, 35, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+
+  // Cloud of fire (pillar)
+  ctx.save();
+  ctx.globalAlpha = 0.7;
+  const fireGrd = ctx.createRadialGradient(W*0.5, H*0.3, 10, W*0.5, H*0.3, 80);
+  fireGrd.addColorStop(0, '#FFFF00');
+  fireGrd.addColorStop(0.4, '#FF8C00');
+  fireGrd.addColorStop(1, 'rgba(255,0,0,0)');
+  ctx.fillStyle = fireGrd;
+  ctx.beginPath();
+  ctx.arc(W*0.5, H*0.3 + Math.sin(bgAngle*3)*10, 80, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+
+  // Ground
+  ctx.fillStyle = '#2a1a00';
+  ctx.fillRect(0, H*0.75, W, H*0.25);
+
+  // Sand dunes
+  ctx.fillStyle = '#3a2a00';
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.arc(i * W * 0.3 + W * 0.1, H * 0.78, W * 0.15, Math.PI, 0);
+    ctx.fill();
+  }
+
+  // The Sea of Reeds (opens with progress)
+  const seaY = H * 0.55;
+  const wallHeight = H * 0.3 * seaProgress;
+  const gapWidth = W * seaProgress * 0.4;
+
+  ctx.save();
+  ctx.fillStyle = '#003366';
+  // Left wall
+  ctx.fillRect(0, seaY - wallHeight, W/2 - gapWidth/2, wallHeight + H);
+  // Right wall
+  ctx.fillRect(W/2 + gapWidth/2, seaY - wallHeight, W/2 - gapWidth/2, wallHeight + H);
+
+  // Sea walls highlight
+  if (seaProgress > 0.1) {
+    ctx.strokeStyle = 'rgba(100,200,255,0.6)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(W/2 - gapWidth/2, seaY - wallHeight);
+    ctx.lineTo(W/2 - gapWidth/2, H);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(W/2 + gapWidth/2, seaY - wallHeight);
+    ctx.lineTo(W/2 + gapWidth/2, H);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // People crossing
+  if (seaProgress > 0.3) {
+    ctx.save();
+    ctx.font = `${Math.min(W, H)*0.04}px Arial`;
+    ctx.textAlign = 'center';
+    for (let i = 0; i < Math.floor(seaProgress * 8); i++) {
+      ctx.fillText('🚶', W/2 - gapWidth*0.3 + i * 18, H * 0.6 + i * 4);
+    }
+    ctx.restore();
+  }
+
+  // Moses
+  ctx.save();
+  ctx.font = `${Math.min(W,H)*0.07}px Arial`;
+  ctx.textAlign = 'center';
+  ctx.fillText('🧙‍♂️', W/2, H*0.7);
+  if (gameState.hands.length > 0 && gameState.hands[0].y < H * 0.4) {
+    ctx.font = `${Math.min(W,H)*0.04}px Arial`;
+    ctx.fillStyle = '#FFD700';
+    ctx.fillText('✨✨✨', W/2, H*0.64);
+  }
+  ctx.restore();
+}
+
+// ---- LEVEL 5: DAVID VS GOLIATH ----
+let goliatAnim = 0;
+let lastHandYL5 = null;
+let attackCooldown = 0;
+
+function updateDavid(now) {
+  goliatAnim += 0.03;
+  drawBattleScene();
+
+  if (gameState.hands.length > 0 && attackCooldown === 0) {
+    const h = gameState.hands[0];
+    if (lastHandYL5 !== null) {
+      const dy = h.y - lastHandYL5;
+      if (dy > 30) { // Downward swipe = attack
+        goliatHP = Math.max(0, goliatHP - 1);
+        updateProgress(currentLevelData.maxProgress - goliatHP);
+        spawnGlowParticles(W * 0.65, H * 0.4, 'rgba(255,100,0,0.9)', 12);
+        spawnEmojiParticle(W * 0.65, H * 0.3, '💥');
+        playTone(80, 'sawtooth', 0.4, 0.15);
+        attackCooldown = 20;
+        gameState.score += 30;
+        document.getElementById('scoreDisplay').textContent = '✨ ' + gameState.score;
+      }
+    }
+    lastHandYL5 = h.y;
+  }
+  if (attackCooldown > 0) attackCooldown--;
+}
+
+function drawBattleScene() {
+  // Background
+  const bgGrd = ctx.createLinearGradient(0, 0, 0, H);
+  bgGrd.addColorStop(0, '#080010');
+  bgGrd.addColorStop(0.7, '#180030');
+  bgGrd.addColorStop(1, '#100010');
+  ctx.fillStyle = bgGrd;
+  ctx.fillRect(0, 0, W, H);
+  drawStars(0.5);
+  drawLightRays();
+
+  // Ground
+  ctx.fillStyle = '#1a1a00';
+  ctx.fillRect(0, H*0.7, W, H*0.3);
+
+  // David (left)
+  ctx.save();
+  const davidSize = Math.min(W, H) * 0.1;
+  ctx.font = `${davidSize}px Arial`;
+  ctx.textAlign = 'center';
+  // Sling animation
+  const slingAnim = gameState.hands.length > 0 && gameState.hands[0].y < H*0.5 ? '💪' : '';
+  ctx.fillText('🧒' + slingAnim, W*0.2, H*0.68);
+  ctx.font = `${davidSize*0.5}px Arial`;
+  ctx.fillText('🪨', W*0.2 + Math.cos(goliatAnim*3)*20, H*0.55 - Math.abs(Math.sin(goliatAnim*3))*40);
+  ctx.restore();
+
+  // Goliath (right)
+  const goliatRatio = goliatHP / 10;
+  ctx.save();
+  const gSize = Math.min(W, H) * (0.15 + goliatRatio * 0.05);
+  ctx.font = `${gSize}px Arial`;
+  ctx.textAlign = 'center';
+  ctx.globalAlpha = 0.5 + goliatRatio * 0.5;
+  if (goliatHP > 0) {
+    ctx.fillText('👹', W*0.65, H*0.65);
+    // HP bar
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(W*0.5, H*0.12, W*0.25, 14);
+    ctx.fillStyle = `rgb(${Math.floor(255*(1-goliatRatio))},${Math.floor(255*goliatRatio)},0)`;
+    ctx.fillRect(W*0.5, H*0.12, W*0.25*goliatRatio, 14);
+    ctx.strokeStyle = '#FFD700';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(W*0.5, H*0.12, W*0.25, 14);
+    ctx.font = `${Math.min(W,H)*0.02}px Arial`;
+    ctx.fillStyle = '#FFF';
+    ctx.textAlign = 'center';
+    ctx.fillText('GOLIAT  ' + goliatHP + ' / 10', W*0.625, H*0.12 + 11);
+  } else {
+    ctx.fillText('😵', W*0.65, H*0.7);
+  }
+  ctx.restore();
+
+  // Hand instruction
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,215,0,0.7)';
+  ctx.font = `${Math.min(W,H)*0.025}px Cinzel`;
+  ctx.textAlign = 'center';
+  ctx.fillText('⬇️ BAJA LA MANO RÁPIDO PARA ATACAR', W/2, H*0.08);
+  ctx.restore();
+}
+
+// ---- LEVEL 6: BIRTH OF JESUS ----
+function updateBirth(now) {
+  drawBethlehemScene(now);
+
+  if (gameState.hands.length > 0 && gameState.cooldown === 0) {
+    const h = gameState.hands[Math.floor(Math.random()*gameState.hands.length)];
+    const emojis = currentLevelData.creationEmojis;
+    const emoji = emojis[Math.floor(Math.random()*emojis.length)];
+    spawnEmojiParticle(h.x + (Math.random()-0.5)*100, h.y + (Math.random()-0.5)*100, emoji);
+    spawnGlowParticles(h.x, h.y, 'rgba(255,255,255,0.8)', 4);
+    playTone(440 + Math.random()*220, 'sine', 0.4, 0.06);
+    updateProgress(gameState.progress + 1);
+    gameState.cooldown = 6;
+    gameState.score += 5;
+    document.getElementById('scoreDisplay').textContent = '✨ ' + gameState.score;
+  }
+  if (gameState.cooldown > 0) gameState.cooldown--;
+}
+
+function drawBethlehemScene(now) {
+  const bgGrd = ctx.createLinearGradient(0, 0, 0, H);
+  bgGrd.addColorStop(0, '#000818');
+  bgGrd.addColorStop(0.5, '#001030');
+  bgGrd.addColorStop(1, '#000820');
+  ctx.fillStyle = bgGrd;
+  ctx.fillRect(0, 0, W, H);
+  drawStars(0.8);
+
+  // Star of Bethlehem
+  ctx.save();
+  const starGrd = ctx.createRadialGradient(W*0.7, H*0.1, 0, W*0.7, H*0.1, 100);
+  starGrd.addColorStop(0, 'rgba(255,255,200,0.9)');
+  starGrd.addColorStop(0.3, 'rgba(255,220,100,0.5)');
+  starGrd.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = starGrd;
+  ctx.beginPath();
+  ctx.arc(W*0.7, H*0.1, 100, 0, Math.PI*2);
+  ctx.fill();
+  ctx.font = `${Math.min(W,H)*0.07}px Arial`;
+  ctx.textAlign = 'center';
+  ctx.fillText('⭐', W*0.7, H*0.12);
+  ctx.restore();
+
+  // Stable silhouette
+  ctx.save();
+  ctx.fillStyle = '#0d0a05';
+  ctx.beginPath();
+  ctx.moveTo(W*0.1, H*0.9);
+  ctx.lineTo(W*0.1, H*0.5);
+  ctx.lineTo(W*0.5, H*0.35);
+  ctx.lineTo(W*0.9, H*0.5);
+  ctx.lineTo(W*0.9, H*0.9);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Manger glow
+  const mangerGrd = ctx.createRadialGradient(W*0.5, H*0.65, 5, W*0.5, H*0.65, 80);
+  mangerGrd.addColorStop(0, 'rgba(255,220,100,0.6)');
+  mangerGrd.addColorStop(1, 'rgba(255,150,0,0)');
+  ctx.fillStyle = mangerGrd;
+  ctx.beginPath();
+  ctx.arc(W*0.5, H*0.65, 80, 0, Math.PI*2);
+  ctx.fill();
+
+  // Figures
+  ctx.save();
+  const figSize = Math.min(W,H) * 0.06;
+  ctx.font = `${figSize}px Arial`;
+  ctx.textAlign = 'center';
+  ctx.fillText('👩', W*0.4, H*0.72);
+  ctx.fillText('👨', W*0.6, H*0.72);
+  ctx.font = `${figSize*0.7}px Arial`;
+  ctx.fillText('👶', W*0.5, H*0.68);
+  ctx.restore();
+
+  // Wise men
+  ctx.save();
+  ctx.font = `${Math.min(W,H)*0.04}px Arial`;
+  ctx.textAlign = 'center';
+  ctx.fillText('🧙‍♂️🧙‍♂️🧙‍♂️', W*0.2, H*0.8);
+  ctx.fillText('🐪🐪', W*0.8, H*0.82);
+  ctx.restore();
+}
+
+// ---- MAIN GAME LOOP ----
+function gameLoop(now) {
+  if (!gameState.running) { requestAnimationFrame(gameLoop); return; }
+  ctx.clearRect(0, 0, W, H);
+  const ld = currentLevelData;
+
+  if (!gameState.levelCompleted) {
+    drawBackground(ld.bgColors);
+    switch (gameState.level) {
+      case 0: updateGenesis(now); break;
+      case 1: updateFall(now); break;
+      case 2: updateArk(now); break;
+      case 3: updateExodus(now); break;
+      case 4: updateDavid(now); break;
+      case 5: updateBirth(now); break;
+    }
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+// ---- VICTORY ----
+function showVictoryScreen() {
+  playChord([262, 330, 392, 523]);
+  const vs = document.getElementById('victoryScreen');
+  document.getElementById('victoryEmoji').textContent = currentLevelData.emoji;
+  document.getElementById('victoryTitle').textContent = '¡' + currentLevelData.title + ' COMPLETADO!';
+  document.getElementById('victoryMessage').textContent = currentLevelData.narrations[currentLevelData.narrations.length - 1];
+  document.getElementById('nextLevelBtn').textContent = gameState.level < LEVELS.length - 1 ? 'Siguiente Capítulo ➤' : '🏆 ¡COMPLETASTE LA BIBLIA!';
+  vs.style.display = 'flex';
+  for (let i = 0; i < 20; i++) {
+    setTimeout(() => {
+      spawnEmojiParticle(Math.random()*W, Math.random()*H*0.5, currentLevelData.emoji);
+    }, i * 100);
+  }
+}
+
+function goNextLevel() {
+  document.getElementById('victoryScreen').style.display = 'none';
+  const next = gameState.level + 1;
+  if (next < LEVELS.length) {
+    showLevelTransition(next);
+  } else {
+    showFinalVictory();
+  }
+}
+
+function replayLevel() {
+  document.getElementById('victoryScreen').style.display = 'none';
+  appleElement = null;
+  initLevel(gameState.level);
+}
+
+function showLevelTransition(nextIdx) {
+  const ld = LEVELS[nextIdx];
+  document.getElementById('transitionEmoji').textContent = ld.emoji;
+  document.getElementById('transitionTitle').textContent = ld.title;
+  document.getElementById('transitionVerse').textContent = ld.verse;
+  const lt = document.getElementById('levelTransition');
+  lt.style.display = 'flex';
+  playChord([200, 240, 300, 360]);
+  setTimeout(() => {
+    lt.style.display = 'none';
+    appleElement = null;
+    initLevel(nextIdx);
+  }, 3000);
+}
+
+function showFinalVictory() {
+  document.getElementById('victoryTitle').textContent = '🏆 ¡COMPLETASTE LA BIBLIA!';
+  document.getElementById('victoryMessage').textContent = '¡Has recorrido las grandes historias de las Sagradas Escrituras! "Lámpara es a mis pies tu palabra, y lumbrera a mi camino." — Salmos 119:105';
+  document.getElementById('nextLevelBtn').style.display = 'none';
+  document.getElementById('victoryScreen').style.display = 'flex';
+  for (let i = 0; i < 40; i++) {
+    setTimeout(() => {
+      spawnEmojiParticle(Math.random()*W, Math.random()*H, ['✝️','⭐','🏆','✨','🕊️','🙏'][Math.floor(Math.random()*6)]);
+    }, i * 80);
+  }
+}
+
+// ---- LEVEL DOTS ----
+function updateLevelDots() {
+  const sel = document.getElementById('levelSelector');
+  sel.innerHTML = '';
+  LEVELS.forEach((l, i) => {
+    const d = document.createElement('div');
+    d.className = 'levelDot' + (i === gameState.level ? ' active' : '') + (i < gameState.level ? ' completed' : '');
+    d.title = l.title;
+    d.onclick = () => {
+      if (i <= gameState.level + 1) { appleElement = null; initLevel(i); }
+    };
+    sel.appendChild(d);
+  });
+}
+
+// ---- START GAME ----
+function startGame() {
+  if (!audioCtx) audioCtx = new AudioCtx();
+  document.getElementById('splashScreen').style.display = 'none';
+  initLevel(0);
+  gameState.running = true;
+  updateLevelDots();
+  // Try camera
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    initCamera();
+  } else {
+    enableMouseFallback();
+  }
+  requestAnimationFrame(gameLoop);
+}
+
+// Handle visibility
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) gameState.running = false;
+  else gameState.running = true;
+});
+
+// Prevent context menu on long press
+document.addEventListener('contextmenu', e => e.preventDefault());
+</script>
+</body>
+</html>
