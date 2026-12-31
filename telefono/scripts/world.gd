@@ -642,6 +642,8 @@ func _update_jesus(dt: float, walking: bool) -> void:
 	_jesus_mat.set_shader_parameter("raise_l", 2.4 if sim.state == "won" and boss_gone() else 0.0)
 	for piece in _armor:
 		_armor[piece].visible = sim.has(piece)
+	if _cine.get("k") == "heal" or not sim._asking.is_empty():
+		_armor["espada"].visible = false # nunca apunta a una persona
 	_shield_t += dt * 1.8
 	_bubble.visible = _shield_t < 1.0
 	_bubble.material_override.albedo_color.a = 1.0 - _shield_t
