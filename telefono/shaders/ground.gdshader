@@ -17,9 +17,11 @@ void fragment() {
 	float fine = texture(noise_tex, p * 0.55).r;
 	float wave = sin((p.y + big * 9.0 + sin(p.x * 0.7) * 0.8) * 5.0) * 0.5 + 0.5;
 	float trail = 1.0 - smoothstep(3.4, 5.6, abs(wp.x) + mid * 1.2);
+	float near = 1.0 - smoothstep(12.0, 34.0, -VERTEX.z); // lejos, el detalle fino titila
+	wave = mix(0.5, wave, near);
 	float k = big * 0.45 + mid * 0.35 + fine * 0.3;
 	k = mix(k - 0.12 + wave * 0.14, k + 0.12, trail);
-	float pebble = smoothstep(0.7, 0.76, texture(noise_tex, p * 0.32 + 0.7).r) * (1.0 - paved);
+	float pebble = smoothstep(0.7, 0.76, texture(noise_tex, p * 0.32 + 0.7).r) * (1.0 - paved) * near;
 	vec3 c = mix(shade, sand, clamp(k, 0.0, 1.15)) * (1.0 - pebble * 0.3);
 	vec3 grass = side_color * (0.55 + mid * 0.5 + fine * 0.35);
 	c = mix(c, grass, side_mix * (1.0 - trail));
@@ -28,7 +30,8 @@ void fragment() {
 		t.x += floor(t.y) * 0.5;
 		vec2 f = abs(fract(t) - 0.5);
 		float tone = fract(sin(dot(floor(t), vec2(12.9, 78.2))) * 43758.5);
-		float joint = max(smoothstep(0.455, 0.49, f.x), smoothstep(0.44, 0.49, f.y));
+		tone = mix(0.5, tone, near);
+		float joint = mix(0.25, 1.0, near) * max(smoothstep(0.455, 0.49, f.x), smoothstep(0.44, 0.49, f.y));
 		c = mix(shade, sand, 0.35 + tone * 0.35 + fine * 0.3) * (1.0 - joint * 0.55);
 	}
 	EMISSION = vec3(0.0);

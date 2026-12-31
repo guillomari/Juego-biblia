@@ -19,6 +19,15 @@ const BRUTE_SIZE := 2.1
 const NET_CHARGE := 13.0 ## segundos con un discípulo; con cuatro, la mitad
 const NET_REACH := 13.0
 const BOSS_Z := -14.0
+const GIANT_SPEED := 3.6
+const GIANT_REACH := 2.0
+const SHIELD_CHARGE := 9.0
+const SLASH_EVERY := 1.5
+const SLASH_SPEED := 24.0
+const SLASH_W := 1.7
+const HELP_EVERY := 9.0
+const HELP_BELOW := 25
+const ARMOR := ["cinto", "coraza", "calzado", "escudo", "yelmo", "espada"]
 const CELL_W := 0.6
 const COLS := 18
 const ROWS := 64
@@ -26,6 +35,7 @@ const ROWS := 64
 var level: Dictionary
 var state := "run" ## run, quiz, bind, won, lost
 var time := 0.0
+var clock := 0.0 ## guion del nivel; se detiene mientras haya un gigante
 var player_x := 0.0
 var target_x := 0.0
 var angels := 3
@@ -52,10 +62,19 @@ var gates: Array[Dictionary] = []
 var people: Array[Dictionary] = []
 var orbs: Array[Dictionary] = []
 var boss := {}
+var giants: Array[Dictionary] = []
+var pickups: Array[Dictionary] = []
+var slashes: Array[Dictionary] = []
+var armor: Array[String] = []
+var shield := 0.0 ## 0..1, detiene un golpe cuando está en 1
+var helmet_used := false
 
 var _next := 0
 var _asking := {} ## el enfermo que habló
 var _volley := 0.0
+var _slash := 0.0
+var _debt := 0.0
+var _help := 0.0
 var _rng := RandomNumberGenerator.new()
 var _head := PackedInt32Array()
 var _link := PackedInt32Array()
@@ -85,20 +104,44 @@ func step(dt: float) -> void:
 	if state != "run":
 		return
 	time += dt
+	if giants.is_empty():
+		clock += dt
 	player_x = lerpf(player_x, target_x, 1.0 - exp(-16.0 * dt))
 	if not disciples.is_empty():
 		net = minf(1.0, net + dt / (NET_CHARGE * (1.0 - 0.125 * disciples.size() + 0.125)))
+	if has("escudo"):
+		shield = minf(1.0, shield + dt / SHIELD_CHARGE)
 	_spawn()
+	_send_help(dt)
 	_move_gates(dt)
 	_move_people(dt)
+	_move_pickups(dt)
 	_move_enemies(dt)
 	_fire(dt)
 	_move_shots(dt)
+	_move_slashes(dt)
+	_move_giants(dt)
 	_move_boss(dt)
-	if state == "run" and faith <= 0.0:
-		faith = 0.0
-		state = "lost"
-		_emit("lost")
+	_move_orbs(dt)
+	if state == "run":
+		_check_faith()
+
+
+func has(piece: String) -> bool:
+	return piece in armor
+
+
+func _check_faith() -> void:
+	if faith > 0.0:
+		return
+	if has("yelmo") and not helmet_used:
+		helmet_used = true
+		faith = 40.0
+		_emit("saved")
+		return
+	faith = 0.0
+	state = "lost"
+	_emit("lost")
 
 
 func answer(correct: bool) -> void:
@@ -107,10 +150,7 @@ func answer(correct: bool) -> void:
 	if not correct:
 		faith -= question.cost
 		_emit("quiz_bad")
-		if faith <= 0.0:
-			faith = 0.0
-			state = "lost"
-			_emit("lost")
+		_check_faith()
 		return
 	state = "run"
 	question = {}
@@ -142,6 +182,9 @@ func cast_net() -> bool:
 				_remove_enemy(i)
 	if not boss.is_empty() and boss.here and absf(boss.x - player_x) < width + 1.0:
 		_hit_boss(boss.max * 0.05)
+	for i in range(giants.size() - 1, -1, -1):
+		if giants[i].z > -NET_REACH - 2.0 and absf(giants[i].x - player_x) < width + 0.8:
+			_hit_giant(i, giants[i].max * 0.1)
 	return true
 
 
@@ -170,7 +213,7 @@ func _emit(k: String, data := {}) -> void:
 
 func _spawn() -> void:
 	var list: Array = level.events
-	while _next < list.size() and list[_next].t <= time:
+	while _next < list.size() and list[_next].t <= clock:
 		var e: Dictionary = list[_next]
 		_next += 1
 		match e.k:
@@ -181,13 +224,31 @@ func _spawn() -> void:
 					"l0": e.l[1], "r0": e.r[1]})
 			"brute":
 				_wave(e.n, e.x, e.w, SPAWN_Z, BRUTE_SIZE)
+			"giant":
+				giants.append({"x": e.x, "z": SPAWN_Z, "hp": e.hp, "max": e.hp, "name": e.name, "push": 0.0, "orb": 2.0, "hit": 0.0})
+				_emit("giant", {"name": e.name})
+			"armor":
+				pickups.append({"x": e.x, "z": SPAWN_Z, "piece": e.p})
 			"person":
 				people.append({"x": e.x, "z": SPAWN_Z, "healed": false, "name": e.get("call", e.get("name", "")),
-					"done": e.get("done", ""), "call": e.has("call"), "ask": e.get("ask", {})})
+					"done": e.get("done", ""), "say": e.get("say", "j_fe"), "call": e.has("call"), "ask": e.get("ask", {})})
 			"boss":
 				var b: Dictionary = level.boss
 				boss = {"x": 0.0, "z": SPAWN_Z, "hp": b.hp, "max": b.hp, "t": 0.0, "orb": b.orb_every, "add": 5.0, "hit": 0.0, "here": false}
 				_emit("boss")
+
+
+## En una pelea larga con pocos ángeles llega ayuda: ninguna pelea queda sin salida.
+func _send_help(dt: float) -> void:
+	if giants.is_empty() and not boss.get("here", false):
+		_help = 0.0
+		return
+	_help += dt
+	if _help >= HELP_EVERY and angels < HELP_BELOW:
+		_help = 0.0
+		var side := _rng.randf() < 0.5
+		gates.append({"z": SPAWN_Z * 0.6, "l": ["add", 12 if side else 4], "r": ["add", 4 if side else 12], "lc": 0.0, "rc": 0.0,
+			"l0": 12 if side else 4, "r0": 4 if side else 12})
 
 
 func _wave(n: int, cx: float, w: float, z: float, size := 1.0) -> void:
@@ -266,10 +327,107 @@ func _heal(p: Dictionary) -> void:
 	else:
 		healed += 1
 		_add_angels(3)
-		_emit("heal", {"x": p.x, "z": p.z, "name": p.get("done", "")})
+		_emit("heal", {"x": p.x, "z": p.z, "name": p.get("done", ""), "say": p.get("say", "j_fe")})
+
+
+func _move_pickups(dt: float) -> void:
+	for i in range(pickups.size() - 1, -1, -1):
+		var p := pickups[i]
+		p.z += SCROLL * dt
+		if absf(p.z) < 1.2 and absf(p.x - player_x) < 1.5:
+			pickups.remove_at(i)
+			if not has(p.piece):
+				armor.append(p.piece)
+			if p.piece == "escudo":
+				shield = 1.0
+			faith = minf(100.0, faith + 10.0)
+			_emit("armor", {"piece": p.piece, "full": armor.size() == ARMOR.size()})
+		elif p.z > 4.0:
+			pickups.remove_at(i)
+
+
+func _hit_giant(i: int, d: float) -> void:
+	var g := giants[i]
+	g.hit = 1.0
+	g.hp -= d
+	if g.hp <= 0.0:
+		giants.remove_at(i)
+		cast_out += 1
+		_add_angels(8)
+		_emit("giant_down", {"x": g.x, "z": g.z, "name": g.name})
+
+
+func _move_giants(dt: float) -> void:
+	for g in giants:
+		if g.z > -24.0 and not g.get("here", false):
+			g.here = true
+			_emit("giant_here", {"x": g.x, "z": g.z, "name": g.name})
+		g.hit = maxf(0.0, g.hit - dt * 5.0)
+		if g.push > 0.0: # retrocede después de golpear
+			g.push -= dt
+			g.z -= 11.0 * dt
+			continue
+		g.z += (GIANT_SPEED if g.z > -24.0 else GIANT_SPEED * 2.5) * dt
+		if g.z > -20.0:
+			g.x = move_toward(g.x, player_x, 1.1 * dt)
+		g.orb -= dt
+		if g.orb <= 0.0 and g.z > -26.0 and g.z < -7.0:
+			g.orb = 2.8
+			orbs.append({"x": player_x, "z0": g.z, "x0": g.x, "t": 0.0, "fire": true})
+			_emit("orb")
+		if g.z >= -1.2:
+			g.push = 1.0
+			var hit: bool = absf(g.x - player_x) < GIANT_REACH
+			_emit("slam", {"x": g.x, "hit": hit})
+			if hit:
+				_hurt(18, 38.0)
+
+
+func _cut(d: float) -> float:
+	return d * (5.0 + angels) * 0.2 * power
+
+
+## Tajos de la Espada del Espíritu: atraviesan todo lo que tocan, una sola vez.
+func _move_slashes(dt: float) -> void:
+	if has("espada"):
+		_slash -= dt
+		if _slash <= 0.0:
+			_slash = SLASH_EVERY
+			slashes.append({"x": player_x, "z": -1.0})
+			_emit("slash")
+	for i in range(slashes.size() - 1, -1, -1):
+		var s := slashes[i]
+		var z0: float = s.z
+		s.z -= SLASH_SPEED * dt
+		for e in range(ex.size() - 1, -1, -1):
+			if ez[e] <= z0 + ENEMY_SPEED * dt and ez[e] > s.z and absf(ex[e] - s.x) < SLASH_W + esize[e] * 0.2:
+				ehp[e] -= 1.0 + _cut(0.5)
+				if ehp[e] <= 0.0:
+					cast_out += 1
+					_emit("pop", {"x": ex[e], "z": ez[e], "bad": false})
+					_remove_enemy(e)
+		for k in range(giants.size() - 1, -1, -1):
+			if giants[k].z <= z0 + GIANT_SPEED * dt and giants[k].z > s.z and absf(giants[k].x - s.x) < SLASH_W + 0.9:
+				_hit_giant(k, _cut(2.0))
+		if not boss.is_empty() and boss.z <= z0 and boss.z > s.z and absf(boss.x - s.x) < SLASH_W + 1.0:
+			_hit_boss(_cut(2.0))
+			if state != "run":
+				return # _hit_boss ya vació los tajos o abrió una pregunta
+		if s.z < -SHOT_RANGE:
+			slashes.remove_at(i)
 
 
 func _hurt(cost_angels: int, cost_faith: float) -> void:
+	if cost_angels >= 5 and has("escudo") and shield >= 1.0:
+		shield = 0.0
+		_emit("block")
+		return
+	if has("cinto"): # lo que no llega a un ángel entero se acumula
+		_debt += cost_angels * 0.6
+		cost_angels = int(_debt + 0.001)
+		_debt -= cost_angels
+	if has("coraza"):
+		cost_faith *= 0.5
 	if angels >= cost_angels:
 		angels -= cost_angels
 	else:
@@ -368,6 +526,10 @@ func _move_shots(dt: float) -> void:
 							ehp[e] = 0.0
 							dead.append(e)
 					e = _link[e]
+		for k in range(giants.size() - 1, -1, -1):
+			if d > 0.0 and z1 <= giants[k].z + 0.6 and z0 > giants[k].z - 1.0 and absf(x - giants[k].x) < 1.3:
+				_hit_giant(k, d)
+				d = 0.0
 		if d > 0.0 and not boss.is_empty() and z1 <= boss.z + 0.8 and absf(x - boss.x) < 1.5:
 			_hit_boss(d)
 			if state == "bind":
@@ -419,6 +581,7 @@ func _hit_boss(d: float) -> void:
 		boss.hp = 0.0
 		state = "bind"
 		orbs.clear()
+		slashes.clear()
 		for i in ex.size():
 			_emit("pop", {"x": ex[i], "z": ez[i], "bad": false})
 		cast_out += ex.size()
@@ -443,20 +606,25 @@ func _move_boss(dt: float) -> void:
 	boss.orb -= dt
 	if boss.orb <= 0.0:
 		boss.orb = level.boss.orb_every
-		orbs.append({"x": player_x, "z": BOSS_Z, "x0": boss.x, "t": 0.0})
+		orbs.append({"x": player_x, "z0": BOSS_Z, "x0": boss.x, "t": 0.0})
 		if level.boss.get("orbs", 1) > 1: # el segundo cierra un lado: hay que elegir por dónde salir
 			var side := -1.0 if player_x > 0.6 or (player_x > -0.6 and _rng.randf() < 0.5) else 1.0
-			orbs.append({"x": player_x + side * 2.6, "z": BOSS_Z, "x0": boss.x, "t": 0.0})
+			orbs.append({"x": player_x + side * 2.6, "z0": BOSS_Z, "x0": boss.x, "t": 0.0})
 		_emit("orb")
 	boss.add -= dt
 	if boss.add <= 0.0:
 		boss.add = 6.0
 		_wave(level.boss.minions, boss.x, 1.6, BOSS_Z - 1.0)
+
+
+func _move_orbs(dt: float) -> void:
+	if state != "run":
+		return
 	for i in range(orbs.size() - 1, -1, -1):
 		var o := orbs[i]
 		o.t += dt / 1.5
 		if o.t >= 1.0:
-			var hit := absf(o.x - player_x) < 1.25
+			var hit := absf(o.x - player_x) < (0.9 if has("calzado") else 1.25)
 			_emit("orb_hit", {"x": o.x, "hit": hit})
 			if hit:
 				_hurt(6, 18.0)

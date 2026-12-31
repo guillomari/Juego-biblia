@@ -31,6 +31,12 @@ var _hurt_flash := ColorRect.new()
 var _net_button: Button
 var _net_bar := ProgressBar.new()
 var _world := 0
+var _armor_row := ArmorRow.new()
+var _light := false
+var _auto_light := true
+var _slow_time := 0.0
+var _fps_time := 0.0
+var _fps_frames := 0
 var _fingers := {}
 var _hint_until := 0.0
 var _clock := 0.0
@@ -50,6 +56,10 @@ func _ready() -> void:
 	layer.add_child(_ui)
 	_build_hud()
 	_world = Progress.current_world()
+	sound.voices = Progress.setting("voces", true)
+	_light = Progress.setting("ligero", false)
+	_auto_light = Progress.setting("auto", true)
+	world.set_light(_light)
 	show_title()
 
 
@@ -60,11 +70,12 @@ func show_title() -> void:
 	_begin_sim(_world * Levels.PER_WORLD)
 	world.zoom = 1.0
 	_hud.visible = false
+	sound.hush()
 	sound.music("calm")
 	var box := _open_panel(false)
 	_text(box, "Camino de Luz", 74, GOLD, TITLE_FONT)
 	_text(box, "Mundo %d · %s" % [_world + 1, Levels.WORLDS[_world].name], 38, CREAM, BOLD_FONT)
-	_gap(box, 330)
+	_gap(box, 230)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 16)
 	box.add_child(tabs)
@@ -87,7 +98,43 @@ func show_title() -> void:
 	snd.pressed.connect(func() -> void:
 		sound.set_muted(not sound.muted)
 		snd.text = "Sonido: no" if sound.muted else "Sonido: sí")
-	_button(row, "Créditos", show_credits)
+	var voz := _button(row, "Voces: sí" if sound.voices else "Voces: no", func() -> void: pass)
+	voz.pressed.connect(func() -> void:
+		sound.set_voices(not sound.voices)
+		Progress.set_setting("voces", sound.voices)
+		voz.text = "Voces: sí" if sound.voices else "Voces: no")
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 16)
+	box.add_child(row2)
+	var gfx := _button(row2, "Gráficos: ligeros" if _light else "Gráficos: altos", func() -> void: pass)
+	gfx.pressed.connect(func() -> void:
+		_auto_light = false # manda lo que elige la persona
+		Progress.set_setting("auto", false)
+		_set_light(not _light)
+		gfx.text = "Gráficos: ligeros" if _light else "Gráficos: altos")
+	_button(row2, "Créditos", show_credits)
+
+
+func _set_light(on: bool) -> void:
+	_light = on
+	world.set_light(on)
+	Progress.set_setting("ligero", on)
+
+
+## Si el teléfono va lento varios segundos seguidos, pasa solo a gráficos ligeros.
+func _watch_speed(real_dt: float) -> void:
+	if _light or not _auto_light or screen != "play" or real_dt > 0.5:
+		return
+	_fps_time += real_dt
+	_fps_frames += 1
+	if _fps_time < 2.0:
+		return
+	_slow_time = _slow_time + _fps_time if _fps_frames / _fps_time < 38.0 else 0.0
+	_fps_time = 0.0
+	_fps_frames = 0
+	if _slow_time >= 6.0:
+		_set_light(true)
+		hint("Gráficos ligeros activados para que vaya fluido", 3.0)
 
 
 func show_credits() -> void:
@@ -95,7 +142,8 @@ func show_credits() -> void:
 	var box := _open_panel()
 	_text(box, "Créditos", 52, GOLD, TITLE_FONT)
 	_text(box, "Textos bíblicos: Reina-Valera 1909, dominio público.", 31)
-	_text(box, "Los ejércitos de ángeles, los demonios en multitud, las sanidades en el desierto, la red de luz y los espíritus con nombre propio (de Temor, de Tinieblas, el Principado del Desierto) son una representación creativa. También se reúnen en un mismo nivel sanidades de distintos momentos. El relato está en Mateo 4 y 8, Marcos 1 y 2, y Lucas 4 y 13.", 31)
+	_text(box, "Los ejércitos de ángeles, los demonios en multitud, las sanidades en el desierto, la red de luz, los gigantes, Jesús vestido con las piezas de la armadura y los espíritus con nombre propio son una representación creativa. También se reúnen en un mismo nivel sanidades de distintos momentos. El relato está en Mateo 4 y 8, Marcos 1 y 2, y Lucas 4 y 13; la armadura de Dios, en Efesios 6. «Te ato, y te echo fuera» se inspira en Mateo 12:28-29; no es una cita textual.", 29)
+	_text(box, "Las voces son generadas por inteligencia artificial (ElevenLabs).", 31)
 	_text(box, "Hecho con Godot Engine (licencia MIT). Tipografías Cinzel y Alegreya Sans (licencia OFL).", 31)
 	_button(box, "Volver", show_title, true)
 
@@ -112,6 +160,7 @@ func show_intro(i: int) -> void:
 	_text(box, "%s · Nivel %d" % [Levels.WORLDS[_world].name, i % Levels.PER_WORLD + 1], 34, CREAM, BOLD_FONT)
 	_text(box, l.name, 50, GOLD, TITLE_FONT)
 	_verse(box, l.intro, l.intro_ref)
+	sound.say(l.say_in)
 	_button(box, "Comenzar", start_play, true)
 	_button(box, "Volver", show_title)
 
@@ -129,11 +178,13 @@ func show_pause() -> void:
 	if screen != "play" or sim.state in ["quiz", "won", "lost"]:
 		return
 	screen = "pause"
+	sound.hold_voice(true)
 	_fingers.clear()
 	var box := _open_panel()
 	_text(box, "Pausa", 54, GOLD, TITLE_FONT)
 	_button(box, "Seguir", func() -> void:
 		_close_panel()
+		sound.hold_voice(false)
 		screen = "play", true)
 	_button(box, "Reiniciar nivel", func() -> void: show_intro(level_index))
 	_button(box, "Salir al inicio", show_title)
@@ -163,6 +214,7 @@ func _answer(right: bool) -> void:
 	var boss_asked := sim._asking.is_empty()
 	sim.answer(right)
 	if right:
+		sound.say(t.va)
 		_close_panel()
 		hint(t.aref + ("  ·  +12 ángeles" if boss_asked else ""), 2.5)
 	elif sim.state == "quiz":
@@ -177,6 +229,8 @@ func show_won() -> void:
 	var box := _open_panel(true, true)
 	_text(box, "¡Victoria!" if Levels.is_last(level_index) else "¡Echado fuera!", 54, GOLD, TITLE_FONT)
 	_verse(box, l.outro, l.outro_ref)
+	for v in l.say_out:
+		sound.say(v, true)
 	_text(box, ("Discípulos: %d" % sim.disciples.size() if sim.healed == 0 else "Sanados: %d" % sim.healed) + "     Demonios echados fuera: %d" % sim.cast_out, 31, CREAM, BOLD_FONT)
 	if Levels.is_last(level_index):
 		if level_index == 2:
@@ -196,7 +250,9 @@ func show_lost() -> void:
 	sound.music("calm")
 	var box := _open_panel()
 	_text(box, "Vuelve a la oración", 50, GOLD, TITLE_FONT)
-	_text(box, "La fe se agotó. Jesús se aparta a orar y el camino empieza de nuevo.", 34)
+	_verse(box, "Velad y orad, para que no entréis en tentación", "Mateo 26:41")
+	sound.say("j_velad")
+	_text(box, "La fe se agotó. El camino empieza de nuevo.", 34)
 	_button(box, "Orar y seguir", func() -> void:
 		_begin_sim(level_index)
 		world.zoom = 0.0
@@ -212,6 +268,7 @@ func _begin_sim(i: int) -> void:
 
 
 func _process(dt: float) -> void:
+	_watch_speed(dt)
 	dt = minf(dt, 0.1)
 	_clock += dt
 	var playing := screen == "play"
@@ -246,9 +303,12 @@ func _react(e: Dictionary) -> void:
 		"heal":
 			sound.play("heal", -2.0)
 			_float(e.name if e.name else "¡Sano y libre!", CREAM)
+			sound.say(e.say)
 		"call":
 			sound.play("heal", -2.0)
 			_float("%s sigue a Jesús" % e.name, GOLD)
+			if sim.disciples.size() == 1:
+				sound.say("j_venid")
 			if sim.disciples.size() == 1:
 				hint("Toca Red: los discípulos echan la red de luz", 5.0)
 		"net":
@@ -256,6 +316,30 @@ func _react(e: Dictionary) -> void:
 		"hurt":
 			sound.play("hurt", -7.0, 0.12)
 			_hurt_flash.color.a = 0.28
+		"armor":
+			sound.play("gate_good")
+			_float(Levels.ARMOR[e.piece].name, GOLD)
+			hint(Levels.ARMOR[e.piece].effect, 4.0)
+			sound.say(e.piece)
+			if e.full:
+				sound.say("armadura", true)
+		"giant_here":
+			sound.play("boss", -4.0, 1.0)
+			hint("¡%s! %s" % [e.name, "La armadura te defiende" if sim.has("escudo") else "Apártate de su golpe"], 3.0)
+		"giant_down":
+			sound.play("win", -5.0)
+			sound.say("j_fuera")
+			_float("¡Fuera!  +8 ángeles", GOLD)
+		"slam":
+			sound.play("boom")
+		"slash":
+			sound.play("net", -15.0, 0.05, 1.7)
+		"block":
+			sound.play("boom", -4.0, 0.05, 1.6)
+			_float("El escudo te defendió", GOLD)
+		"saved":
+			sound.play("heal")
+			_float("El yelmo te levanta", GOLD)
 		"boss":
 			hint("Se acerca " + sim.level.boss.name, 3.0)
 		"boss_here":
@@ -269,18 +353,21 @@ func _react(e: Dictionary) -> void:
 		"quiz":
 			sound.play("boss" if sim._asking.is_empty() else "tap", -4.0)
 			show_quiz()
+			sound.say(sim.question.vq)
 		"quiz_ok":
 			sound.play("gate_good")
 		"quiz_bad":
 			sound.play("gate_bad")
 		"bind":
 			sound.play("boss", -6.0)
-			hint("¡Átalo! Toca rápido la pantalla", 99.0)
+			hint("«¡Te ato!»  Toca rápido la pantalla", 99.0)
+			sound.say("j_ato")
 		"bind_tap":
 			sound.play("tap", -5.0, 0.03, 1.0 + sim.bind_progress * 0.6)
 		"won":
 			sound.play("win")
-			hint("¡Fuera!", 1.5)
+			hint({"j_echo": "«¡Y te echo fuera!»", "j_vete_corto": "«¡Vete, Satanás!»"}.get(sim.level.say_cast, "«¡Enmudece, y sal de él!»"), 2.2)
+			sound.say(sim.level.say_cast)
 			won_wait = true
 		"lost":
 			show_lost()
@@ -381,6 +468,7 @@ func _build_hud() -> void:
 	pause.size_flags_horizontal = Control.SIZE_SHRINK_END
 	pause.add_theme_font_override("font", TITLE_FONT)
 
+	top.add_child(_armor_row)
 	_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_boss_box)
 	_style(_boss_name, 32, Color(1.0, 0.62, 0.52), TITLE_FONT)
@@ -436,8 +524,19 @@ func _notch() -> float:
 func _refresh_hud(dt: float) -> void:
 	_faith.value = lerpf(_faith.value, sim.faith, 1.0 - exp(-10.0 * dt))
 	_count.text = "%d ángel%s" % [sim.angels, "" if sim.angels == 1 else "es"]
-	_boss_box.visible = not sim.boss.is_empty() and sim.state != "won"
-	if _boss_box.visible:
+	_armor_row.refresh(sim)
+	_boss_box.visible = (not sim.boss.is_empty() and sim.state != "won") or not sim.giants.is_empty()
+	if not sim.giants.is_empty():
+		var names := PackedStringArray()
+		_boss_bar.max_value = 0.0
+		var hp := 0.0
+		for g in sim.giants:
+			names.append(g.name)
+			_boss_bar.max_value += g.max
+			hp += g.hp
+		_boss_name.text = " y ".join(names)
+		_boss_bar.value = hp
+	elif _boss_box.visible:
 		_boss_name.text = sim.level.boss.name
 		_boss_bar.max_value = sim.boss.max
 		_boss_bar.value = sim.boss.hp

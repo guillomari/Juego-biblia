@@ -120,6 +120,30 @@ func _process(_dt: float) -> bool:
 		main._process(0.05)
 	check(main.screen == "panel" and s.healed == 1 and main.world._followers.size() == 5, "el hombre cautivo queda libre y sigue a Jesús")
 
+	main.show_intro(3)
+	main.start_play()
+	s = main.sim
+	check(main.sound._voice.playing, "la voz del versículo suena")
+	s.pickups.append({"x": s.player_x, "z": -1.0, "piece": "escudo"})
+	s.giants.append({"x": 0.0, "z": -20.0, "hp": 100.0, "max": 100.0, "name": "Potestad", "push": 0.0, "orb": 9.0, "hit": 0.0})
+	main._process(0.016)
+	main._process(0.016)
+	check(main.world._armor["escudo"].visible and main.world._cine.k == "armor", "Jesús lleva puesto el escudo recogido")
+	check(main._boss_box.visible and main._boss_name.text == "Potestad", "se ve la vida del gigante")
+	main.sound.set_voices(false)
+	check(not main.sound._voice.playing, "se pueden apagar las voces")
+	main.sound.set_voices(true)
+
+	main._light = false
+	main._auto_light = true
+	for i in 20:
+		main._watch_speed(0.03)
+	check(not main._light, "un tirón corto no cambia los gráficos")
+	for i in 300:
+		main._watch_speed(0.03)
+	check(main._light and not main.world._sun.shadow_enabled, "un teléfono lento pasa a gráficos ligeros")
+	main._set_light(false)
+
 	main.show_intro(0)
 	main.start_play()
 	main.sim.faith = 0.0

@@ -23,6 +23,9 @@ const POWER := Color(0.35, 0.75, 1.0)
 const BAD := Color(0.75, 0.12, 0.3)
 const GATE_NAMES := {"add+": "Oración", "add-": "Temor", "mul+": "Palabra", "mul-": "Duda", "pow+": "Ayuno"}
 const PUFFS := 220
+const GIANTS := {"Potestad": 0, "Gobernador de tinieblas": 1, "Principado": 2, "Malicia espiritual": 3}
+const GIANT_SIZE := 1.75
+const LOOP := 82.0 ## largo del decorado, que se repite
 
 var sim: Sim
 var zoom := 0.0 ## 0 lejos, 1 cerca
@@ -54,6 +57,15 @@ var _people: Array[MultiMesh] = []
 var _angel_pos := PackedVector2Array()
 var _followers: Array[Dictionary] = [] ## {p, kind}; 0-2 sanados, 3-6 discípulos
 var _names: Array[Label3D] = []
+var _twins := {} ## MultiMesh -> [el otro, su nodo]
+var _armor := {} ## pieza -> malla puesta en Jesús
+var _armor_meshes := {}
+var _pickup_nodes: Array[Node3D] = []
+var _giants: Array[MeshInstance3D] = []
+var _giant_meshes: Array[ArrayMesh] = []
+var _slash_nodes: Array[MeshInstance3D] = []
+var _shield_t := 1.0
+var _bubble: MeshInstance3D
 var _net := MeshInstance3D.new()
 var _net_t := 1.0
 var _net_from := Vector3.ZERO
@@ -99,6 +111,8 @@ func _ready() -> void:
 	add_child(_sun)
 	add_child(cam)
 	cam.fov = 52.0
+	cam.near = 0.7 # un rango corto evita que las superficies cercanas entre sí parpadeen
+	cam.far = 150.0
 	cam.current = true
 	_build_ground()
 	_build_scenery()
@@ -115,6 +129,49 @@ func _ready() -> void:
 	_ring = _glow_quad(5.0, Color(1.0, 0.72, 0.35, 0.22))
 	add_child(_ring)
 	_ring.rotation.x = -PI / 2
+
+	for piece in Sim.ARMOR:
+		_armor_meshes[piece] = MeshFactory.armor(piece)
+		var worn := MeshInstance3D.new()
+		worn.mesh = _armor_meshes[piece]
+		worn.material_override = _jesus_mat
+		worn.visible = false
+		_jesus.add_child(worn)
+		_armor[piece] = worn
+	_bubble = _glow_quad(4.2, Color(1.0, 0.8, 0.35, 0.0))
+	_bubble.position = Vector3(0, 1.0, -0.7)
+	_jesus.add_child(_bubble)
+	for k in 4:
+		_giant_meshes.append(MeshFactory.giant(k))
+	for i in 2:
+		var g := MeshInstance3D.new()
+		var gm := _crowd_mat(1.52, 0.9)
+		gm.set_shader_parameter("rim", Color(1.0, 0.35, 0.12, 0.6))
+		gm.set_shader_parameter("pace", 4.6)
+		gm.set_shader_parameter("stride", 0.55)
+		gm.set_shader_parameter("glow", 3.0)
+		g.material_override = gm
+		g.scale = Vector3.ONE * GIANT_SIZE
+		g.rotation.y = PI
+		g.visible = false
+		add_child(g)
+		_giants.append(g)
+	var arc := MeshFactory.crescent()
+	for i in 3:
+		var a := MeshInstance3D.new()
+		var sm := StandardMaterial3D.new()
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		sm.albedo_color = Color(1.0, 0.86, 0.5, 0.9)
+		a.mesh = arc
+		a.material_override = sm
+		a.scale = Vector3.ONE * (Sim.SLASH_W + 0.2)
+		a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		a.visible = false
+		add_child(a)
+		_slash_nodes.append(a)
 
 	for k in 6:
 		_boss_meshes.append(MeshFactory.boss(k))
@@ -229,10 +286,12 @@ func start(s: Sim) -> void:
 	_captive_free = false
 	for c in _chains:
 		c.visible = false
-	for n in _gate_nodes + _orb_nodes:
+	_shield_t = 1.0
+	for n in _gate_nodes + _orb_nodes + _pickup_nodes:
 		n.queue_free()
 	_gate_nodes.clear()
 	_orb_nodes.clear()
+	_pickup_nodes.clear()
 	_angel_pos.clear()
 	_followers.clear()
 	for d in s.disciples:
@@ -257,6 +316,9 @@ func update(dt: float, moving: bool) -> void:
 	_update_gates()
 	_update_boss(dt)
 	_update_orbs()
+	_update_giants(dt)
+	_update_pickups()
+	_update_slashes()
 	_update_puffs(dt)
 	_update_camera(dt)
 
@@ -279,6 +341,31 @@ func on_event(e: Dictionary) -> void:
 			_puff(Vector3(e.x, 1.0, e.z), Color(1.0, 0.9, 0.65), 4.5, 1.3, Vector3.ZERO)
 			_followers.append({"p": Vector3(e.x, 0, e.z), "kind": 3 + DISCIPLES.find(e.name) if e.k == "call" else int(absf(e.x) * 10.0) % 3})
 			_cine = {"k": "heal", "t": 0.0, "d": 1.9, "p": Vector3(e.x, 0, e.z)}
+		"armor":
+			_cine = {"k": "armor", "t": 0.0, "d": 1.7}
+			for i in 30:
+				var a := randf() * TAU
+				_puff(Vector3(sim.player_x + cos(a), randf_range(0.1, 2.2), sin(a)), Color(1.0, 0.85, 0.5), randf_range(0.2, 0.6), randf_range(0.6, 1.5), Vector3(-cos(a), 1.2, -sin(a)))
+		"giant_here":
+			if _cine.is_empty():
+				_cine = {"k": "giant", "t": 0.0, "d": 1.5, "p": Vector3(e.x, 0, e.z)}
+			_shake = 0.4
+		"giant_down":
+			_shake = 0.5
+			for i in 46:
+				_puff(Vector3(e.x, randf_range(0.5, 3.5), e.z), Color(1.0, 0.75, 0.4) if i % 3 else Color(0.8, 0.15, 0.2), randf_range(0.5, 1.9), randf_range(0.4, 1.2),
+					Vector3(randf_range(-5, 5), randf_range(0, 6), randf_range(-4, 3)))
+		"slam":
+			_shake = 0.7 if e.hit else 0.4
+			for i in 18:
+				_puff(Vector3(e.x + randf_range(-1.6, 1.6), 0.2, 0.2), Color(0.85, 0.6, 0.4), randf_range(0.6, 1.4), randf_range(0.3, 0.8), Vector3(randf_range(-4, 4), randf_range(0.5, 3), randf_range(-2, 2)))
+		"block":
+			_shield_t = 0.0
+			_shake = 0.2
+		"saved":
+			_shield_t = 0.0
+			for i in 30:
+				_puff(Vector3(sim.player_x, 1.9, 0), Color(1.0, 0.9, 0.6), randf_range(0.4, 1.4), randf_range(0.5, 1.3), Vector3(randf_range(-3, 3), randf_range(-1, 4), randf_range(-3, 3)))
 		"boss_here":
 			_cine = {"k": "boss", "t": 0.0, "d": 2.4}
 			_shake = 0.5
@@ -302,6 +389,14 @@ func on_event(e: Dictionary) -> void:
 				_puff(_boss.position + Vector3(0, 2, 0), Color(1.0, 0.8, 0.45), randf_range(0.5, 2.2), randf_range(0.5, 1.5),
 					Vector3(randf_range(-6, 6), randf_range(-1, 7), randf_range(-4, 4)))
 			_shake = 0.6
+
+
+## Menos trabajo para teléfonos con poca capacidad: sin sombra dinámica, brillo ni suavizado, y 3D a menor resolución.
+func set_light(on: bool) -> void:
+	_sun.shadow_enabled = not on
+	_env.glow_enabled = not on
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if on else Viewport.MSAA_2X
+	get_viewport().scaling_3d_scale = 0.7 if on else 1.0
 
 
 func boss_gone() -> bool:
@@ -357,7 +452,28 @@ func _glow_quad(size: float, color: Color) -> MeshInstance3D:
 	return n
 
 
+## Dos copias de cada multitud: se escribe en una mientras la gráfica todavía lee la otra.
 func _multi(mesh: Mesh, mat: Material, count: int, colors := false) -> MultiMesh:
+	var a := _instances(mesh, count, colors)
+	var b := _instances(mesh, count, colors)
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = a
+	n.material_override = mat
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.custom_aabb = AABB(Vector3(-20, -2, -70), Vector3(40, 20, 90))
+	add_child(n)
+	_twins[a] = [b, n]
+	_twins[b] = [a, n]
+	return a
+
+
+func _swap(mm: MultiMesh) -> MultiMesh:
+	var t: Array = _twins[mm]
+	t[1].multimesh = t[0]
+	return t[0]
+
+
+func _instances(mesh: Mesh, count: int, colors: bool) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true # sin esto, Compatibility pinta de negro los colores del modelo
@@ -369,12 +485,6 @@ func _multi(mesh: Mesh, mat: Material, count: int, colors := false) -> MultiMesh
 		for i in count:
 			mm.set_instance_color(i, Color.WHITE)
 			mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
-	var n := MultiMeshInstance3D.new()
-	n.multimesh = mm
-	n.material_override = mat
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.custom_aabb = AABB(Vector3(-20, -2, -70), Vector3(40, 20, 90))
-	add_child(n)
 	return mm
 
 
@@ -480,16 +590,25 @@ func _add_scenery(scene: String, mesh: Mesh, mat: Material, items: Array) -> voi
 	add_child(n)
 	if not _scenery.has(scene):
 		_scenery[scene] = []
-	_scenery[scene].append({"mm": mm, "node": n, "items": items})
+	var laps := PackedInt32Array()
+	laps.resize(items.size())
+	laps.fill(-1)
+	_scenery[scene].append({"mm": mm, "node": n, "items": items, "laps": laps})
 
 
 # --- cada cuadro ---
 
 func _update_scenery() -> void:
 	for g in _scenery[_scene]:
+		# se mueve el nodo entero; cada pieza solo se reescribe al dar la vuelta, detrás de la cámara
+		g.node.position.z = _scroll
+		g.node.custom_aabb = AABB(Vector3(-60, -5, -90 - _scroll), Vector3(120, 40, 120))
 		for i in g.items.size():
 			var p: Vector3 = g.items[i].p
-			g.mm.set_instance_transform(i, Transform3D(g.items[i].b, Vector3(p.x, p.y, fposmod(p.z + _scroll, 82.0) - 68.0)))
+			var lap := int(floor((p.z + _scroll) / LOOP))
+			if lap != g.laps[i]:
+				g.laps[i] = lap
+				g.mm.set_instance_transform(i, Transform3D(g.items[i].b, Vector3(p.x, p.y, p.z - lap * LOOP - 68.0)))
 
 
 func _update_net(dt: float) -> void:
@@ -511,6 +630,8 @@ func _update_jesus(dt: float, walking: bool) -> void:
 		var d: Vector3 = _cine.p - _jesus.position
 		yaw = atan2(-d.x, -d.z)
 		arm = 1.0
+	elif _cine.get("k") == "armor":
+		arm = 2.3
 	elif sim.state == "won" and boss_gone():
 		arm = 2.4
 	elif sim.state == "bind":
@@ -519,12 +640,24 @@ func _update_jesus(dt: float, walking: bool) -> void:
 	var cur: Variant = _jesus_mat.get_shader_parameter("raise_r")
 	_jesus_mat.set_shader_parameter("raise_r", lerpf(cur if cur != null else 0.0, arm, 1.0 - exp(-6.0 * dt)))
 	_jesus_mat.set_shader_parameter("raise_l", 2.4 if sim.state == "won" and boss_gone() else 0.0)
+	for piece in _armor:
+		_armor[piece].visible = sim.has(piece)
+	_shield_t += dt * 1.8
+	_bubble.visible = _shield_t < 1.0
+	_bubble.material_override.albedo_color.a = 1.0 - _shield_t
+	_bubble.scale = Vector3.ONE * lerpf(0.5, 1.2, _shield_t)
 	_ring.position = Vector3(sim.player_x, 0.05, 0)
 
 
 func _update_crowds(dt: float) -> void:
+	_demons = _swap(_demons)
+	_angels = _swap(_angels)
+	_shots = _swap(_shots)
+	_blobs = _swap(_blobs)
+	for k in _people.size():
+		_people[k] = _swap(_people[k])
 	var blob := 0
-	var n := sim.ex.size()
+	var n := 0 if _cine.get("k") in ["armor", "giant"] else sim.ex.size() # nada delante en los acercamientos
 	_demons.visible_instance_count = n
 	var flip := Basis(Vector3.UP, PI)
 	for i in n:
@@ -541,7 +674,7 @@ func _update_crowds(dt: float) -> void:
 	if _angel_pos.size() > sim.angels:
 		_angel_pos.resize(sim.angels)
 	var spread := sim.radius()
-	var back := 3.2 if _cine.get("k") == "heal" or not sim._asking.is_empty() or (sim.state == "won" and boss_gone()) else 0.0 # despejar la vista de Jesús
+	var back := 3.2 if _cine.get("k") in ["heal", "armor"] or not sim._asking.is_empty() or (sim.state == "won" and boss_gone()) else 0.0 # despejar la vista de Jesús
 	var angel_size := lerpf(0.82, 0.62, minf(sim.angels / 80.0, 1.0))
 	_angels.visible_instance_count = sim.angels
 	for i in sim.angels:
@@ -554,6 +687,10 @@ func _update_crowds(dt: float) -> void:
 		_angels.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * angel_size), p))
 		_angels.set_instance_custom_data(i, Color(ph, 0, 0, 0))
 		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(0.9, 1, 0.8)), Vector3(p.x, 0.03, p.z)))
+		blob += 1
+
+	for g in sim.giants if _cine.get("k") != "armor" else []:
+		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(3.6, 1, 3.0)), Vector3(g.x, 0.04, g.z)))
 		blob += 1
 
 	var counts := [0, 0, 0, 0, 0, 0, 0]
@@ -668,6 +805,7 @@ func _update_gates() -> void:
 		var g := sim.gates[i]
 		var node := _gate_nodes[i]
 		node.position.z = g.z
+		node.visible = _cine.get("k") != "armor"
 		for side in 2:
 			var op: Array = g.r if side else g.l
 			var q: MeshInstance3D = node.get_child(side)
@@ -703,6 +841,91 @@ func _update_boss(dt: float) -> void:
 		_boss.rotation.x = -f * 2.4
 		_boss.rotation.y += f * 7.0
 		_boss.scale *= 1.0 - f * 0.75
+
+
+func _update_giants(dt: float) -> void:
+	for i in _giants.size():
+		var node := _giants[i]
+		node.visible = i < sim.giants.size() and _cine.get("k") != "armor"
+		if not node.visible:
+			continue
+		var g := sim.giants[i]
+		var mesh := _giant_meshes[GIANTS.get(g.name, 0)]
+		if node.mesh != mesh:
+			node.mesh = mesh
+		node.position = Vector3(g.x, 0, g.z)
+		var m: ShaderMaterial = node.material_override
+		m.set_shader_parameter("flash", Color(1.0, 0.75, 0.4, g.hit * 0.25))
+		var up := 0.4
+		if g.push > 0.0:
+			up = 0.9 # la maza ya cayó
+		elif g.z > -8.0:
+			up = 2.7
+		var cur: Variant = m.get_shader_parameter("raise_r")
+		m.set_shader_parameter("raise_r", lerpf(cur if cur != null else 0.4, up, 1.0 - exp((-16.0 if g.push > 0.0 else -5.0) * dt)))
+		node.rotation.x = 0.16 if g.push > 0.0 else 0.0
+
+
+func _update_pickups() -> void:
+	while _pickup_nodes.size() > sim.pickups.size():
+		_pickup_nodes.pop_front().queue_free()
+	while _pickup_nodes.size() < sim.pickups.size():
+		var piece: String = sim.pickups[_pickup_nodes.size()].piece
+		var root := Node3D.new()
+		var spin := Node3D.new()
+		spin.position.y = 1.35
+		root.add_child(spin)
+		var item := MeshInstance3D.new()
+		item.mesh = _armor_meshes[piece]
+		var m := _crowd_mat(1.4, 0.5)
+		m.set_shader_parameter("walk", 0.0)
+		m.set_shader_parameter("rim", Color(1.0, 0.9, 0.6, 0.9))
+		item.material_override = m
+		var box: AABB = item.mesh.get_aabb()
+		var size := 1.5 / maxf(box.size.y, maxf(box.size.x, box.size.z))
+		item.scale = Vector3.ONE * size
+		item.position = -box.get_center() * size
+		if piece == "espada": # de pie, con la punta arriba
+			item.rotation.x = PI / 2
+			item.position = -(Basis(Vector3.RIGHT, PI / 2) * box.get_center()) * size
+		spin.add_child(item)
+		var beam := _glow_quad(3.4, Color(1.0, 0.8, 0.4, 0.5))
+		beam.material_override.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		beam.position.y = 1.35
+		root.add_child(beam)
+		var pool := _glow_quad(3.6, Color(1.0, 0.75, 0.35, 0.6))
+		pool.rotation.x = -PI / 2
+		pool.position.y = 0.06
+		root.add_child(pool)
+		var l := Label3D.new()
+		l.text = Levels.ARMOR[piece].name
+		l.font = _label_font
+		l.font_size = 60
+		l.pixel_size = 0.0085
+		l.outline_size = 18
+		l.modulate = Color(1.0, 0.9, 0.65)
+		l.outline_modulate = Color(0.1, 0.04, 0.05, 0.9)
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.position.y = 2.75
+		root.add_child(l)
+		add_child(root)
+		_pickup_nodes.append(root)
+	for i in sim.pickups.size():
+		var p := sim.pickups[i]
+		_pickup_nodes[i].position = Vector3(p.x, sin(_clock * 2.5) * 0.12, p.z)
+		_pickup_nodes[i].get_child(0).rotation.y = _clock * 1.6
+		_pickup_nodes[i].visible = _cine.is_empty()
+
+
+func _update_slashes() -> void:
+	for i in _slash_nodes.size():
+		var n := _slash_nodes[i]
+		n.visible = i < sim.slashes.size() and _cine.is_empty()
+		if n.visible:
+			var s := sim.slashes[i]
+			n.position = Vector3(s.x, 0.95, s.z)
+			n.material_override.albedo_color.a = clampf((s.z + Sim.SHOT_RANGE) / 6.0, 0.0, 0.9)
 
 
 func _update_orbs() -> void:
@@ -744,7 +967,11 @@ func _update_orbs() -> void:
 	for i in sim.orbs.size():
 		var o := sim.orbs[i]
 		var f: float = o.t
-		_orb_nodes[i].get_child(0).position = Vector3(lerpf(o.x0, o.x, f), 3.0 + sin(f * PI) * 4.0 - f * 2.6, lerpf(Sim.BOSS_Z, 0.0, f))
+		_orb_nodes[i].get_child(0).position = Vector3(lerpf(o.x0, o.x, f), 3.0 + sin(f * PI) * 4.0 - f * 2.6, lerpf(o.z0, 0.0, f))
+		var fire: bool = o.get("fire", false) # dardos de los gigantes
+		var ball: MeshInstance3D = _orb_nodes[i].get_child(0)
+		ball.material_override.emission = Color(1.0, 0.32, 0.04) if fire else Color(0.2, 0.02, 0.35)
+		ball.get_child(0).material_override.albedo_color = Color(1.0, 0.45, 0.1, 0.7) if fire else Color(0.55, 0.12, 0.8, 0.55)
 		var mark: Node3D = _orb_nodes[i].get_child(1)
 		mark.position = Vector3(o.x, 0.07, 0)
 		mark.scale = Vector3(1, 0.25, 1) * lerpf(1.35, 1.0, f)
@@ -763,6 +990,7 @@ func _update_puffs(dt: float) -> void:
 		if f.t >= f.l:
 			_puffs[i] = _puffs[-1]
 			_puffs.pop_back()
+	_glows = _swap(_glows)
 	_glows.visible_instance_count = _puffs.size()
 	for i in _puffs.size():
 		var f := _puffs[i]
@@ -794,6 +1022,16 @@ func _update_camera(dt: float) -> void:
 				eye.x = clampf(eye.x, -4.2, 4.2)
 				eye.z -= over
 			look = mid
+			slow = 0.0
+		elif _cine.k == "armor":
+			var a: float = 0.5 - _cine.t * 0.45
+			eye = Vector3(px + sin(a) * 3.3, 1.75, -cos(a) * 3.6)
+			look = Vector3(px, 1.2, 0)
+			slow = 0.0
+		elif _cine.k == "giant":
+			var g: Vector3 = _cine.p
+			eye = g + Vector3(1.9, 1.5, 8.5)
+			look = g + Vector3(0, 2.4, 0)
 			slow = 0.0
 		else:
 			eye = Vector3(sim.boss.x + 2.2, 3.0, sim.boss.z + 11.0)

@@ -9,6 +9,20 @@ static func _key(world: int) -> String:
 	return "mundo%d" % (world + 1)
 
 
+static func setting(key: String, normal: Variant, path := PATH) -> Variant:
+	var c := ConfigFile.new()
+	c.load(path)
+	var v: Variant = c.get_value("ajustes", key, normal)
+	return v if typeof(v) == typeof(normal) else normal
+
+
+static func set_setting(key: String, value: Variant, path := PATH) -> void:
+	var c := ConfigFile.new()
+	c.load(path)
+	c.set_value("ajustes", key, value)
+	c.save(path)
+
+
 static func unlocked_in(world: int, path := PATH) -> int:
 	var c := ConfigFile.new()
 	if c.load(path) != OK:

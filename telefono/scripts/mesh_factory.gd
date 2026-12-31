@@ -425,3 +425,109 @@ static func grass() -> ArrayMesh:
 		var o := Vector3(cos(a), 0, sin(a)) * 0.12 * (i % 3)
 		f.tube([o, o + Vector3(cos(a) * 0.12, 0.3, sin(a) * 0.12), o + Vector3(cos(a) * 0.3, 0.52, sin(a) * 0.3)], [0.04, 0.035, 0.0], Color(0.4, 0.5, 0.2), STATIC, 3, Color(0.68, 0.7, 0.32))
 	return f.build()
+
+
+## Piezas de Efesios 6, en las coordenadas y con las partes animadas de jesus().
+static func armor(piece: String) -> ArrayMesh:
+	var f := MeshFactory.new()
+	var gold := Color(0.95, 0.7, 0.26)
+	var bronze := Color(0.74, 0.47, 0.17)
+	match piece:
+		"cinto":
+			f.tube([Vector3(0, 1.055, 0), Vector3(0, 1.05, 0), Vector3(0, 0.935, 0), Vector3(0, 0.93, 0)], [0.235, 0.255, 0.255, 0.235], Color(0.5, 0.2, 0.1), STATIC, 20)
+			for r in 2:
+				f.tube([Vector3(0, 1.052 - r * 0.112, 0), Vector3(0, 1.036 - r * 0.112, 0)], [0.264, 0.264], gold, STATIC, 20)
+			f.ball(Vector3(0, 0.99, -0.25), Vector3(0.075, 0.06, 0.035), gold, STATIC, 6, 10)
+			for s in [-1.0, 1.0]:
+				f.tube([Vector3(s * 0.05, 0.95, 0.255), Vector3(s * 0.07, 0.75, 0.3), Vector3(s * 0.06, 0.6, 0.33)], [0.03, 0.035, 0.04], gold, CLOTH, 6)
+		"coraza":
+			f.robe([[1.47, 0.15], [1.44, 0.24], [1.36, 0.292], [1.2, 0.285], [1.06, 0.25], [1.05, 0.22]], bronze, 2, 0.015, 26, 0.88, STATIC)
+			f.tube([Vector3(0, 1.4, -0.2), Vector3(0, 1.2, -0.27), Vector3(0, 1.07, -0.24)], [0.03, 0.035, 0.03], gold, STATIC, 6)
+			f.tube([Vector3(0, 1.42, 0.2), Vector3(0, 1.2, 0.27), Vector3(0, 1.07, 0.24)], [0.03, 0.035, 0.03], gold, STATIC, 6)
+			for s in [-1.0, 1.0]:
+				f.ball(Vector3(s * 0.265, 1.41, 0), Vector3(0.13, 0.1, 0.15), bronze, STATIC, 7, 12)
+				f.ball(Vector3(s * 0.285, 1.35, 0), Vector3(0.125, 0.07, 0.145), gold, STATIC, 6, 12)
+		"calzado":
+			for s in [-1.0, 1.0]:
+				var leg := LEG_L if s < 0 else LEG_R
+				f.ball(Vector3(s * 0.12, 0.065, -0.2), Vector3(0.085, 0.07, 0.165), Color(0.6, 0.34, 0.15), leg, 6, 10)
+				f.tube([Vector3(s * 0.12, 0.05, -0.24), Vector3(s * 0.12, 0.24, -0.3), Vector3(s * 0.12, 0.44, -0.27)], [0.07, 0.085, 0.05], gold, leg, 8)
+				f.tube([Vector3(s * 0.12, 0.05, 0.3), Vector3(s * 0.12, 0.24, 0.34), Vector3(s * 0.12, 0.44, 0.29)], [0.07, 0.085, 0.05], gold, leg, 8)
+		"escudo":
+			var c := Vector3(-0.47, 0.98, -0.14)
+			f.ball(c, Vector3(0.33, 0.45, 0.045), gold, ARM_L, 9, 22)
+			f.ball(c, Vector3(0.285, 0.4, 0.062), Color(0.66, 0.1, 0.1), ARM_L, 9, 22)
+			f.box(c, Vector3(0.075, 0.62, 0.15), gold, ARM_L)
+			f.box(c + Vector3(0, 0.08, 0), Vector3(0.42, 0.075, 0.15), gold, ARM_L)
+		"yelmo":
+			f.ball(Vector3(0, 1.835, 0.03), Vector3(0.222, 0.205, 0.232), gold, STATIC, 9, 18)
+			f.tube([Vector3(0, 1.94, -0.18), Vector3(0, 2.09, -0.05), Vector3(0, 2.1, 0.12), Vector3(0, 1.95, 0.29), Vector3(0, 1.72, 0.36)], [0.02, 0.05, 0.06, 0.055, 0.02], Color(0.72, 0.1, 0.1), STATIC, 8)
+			for s in [-1.0, 1.0]:
+				f.tube([Vector3(s * 0.2, 1.86, -0.03), Vector3(s * 0.205, 1.72, -0.05), Vector3(s * 0.17, 1.62, -0.08)], [0.05, 0.045, 0.015], gold, STATIC, 6)
+		"espada":
+			var h := Vector3(0.305, 0.73, -0.065)
+			f.tube([h + Vector3(0, 0, 0.13), h + Vector3(0, 0, -0.1)], [0.024, 0.024], Color(0.4, 0.2, 0.1), ARM_R, 7)
+			f.ball(h + Vector3(0, 0, 0.15), Vector3(0.04, 0.04, 0.04), gold, ARM_R, 5, 8)
+			f.box(h + Vector3(0, 0, -0.11), Vector3(0.26, 0.05, 0.045), gold, ARM_R)
+			f.tube([h + Vector3(0, 0, -0.12), h + Vector3(0, 0, -0.85), h + Vector3(0, 0, -1.08)], [0.05, 0.045, 0.0], Color(1.0, 0.98, 0.9), ARM_R, 4)
+	return f.build()
+
+
+## Gigante con maza. 0 Potestad, 1 Gobernador de tinieblas, 2 Principado, 3 Malicia espiritual.
+static func giant(kind: int) -> ArrayMesh:
+	var f := MeshFactory.new()
+	var skin: Color = [Color(0.5, 0.12, 0.09), Color(0.17, 0.16, 0.33), Color(0.55, 0.3, 0.1), Color(0.24, 0.36, 0.17)][kind]
+	var eye: Color = [Color(1.0, 0.75, 0.1), Color(0.45, 0.8, 1.0), Color(1.0, 0.2, 0.05), Color(0.9, 1.0, 0.25)][kind]
+	var iron := Color(0.24, 0.21, 0.23)
+	var bone := Color(0.8, 0.7, 0.52)
+	f.ball(Vector3(0, 1.02, 0.02), Vector3(0.36, 0.34, 0.3), skin, STATIC, 9, 14)
+	f.ball(Vector3(0, 1.38, 0.03), Vector3(0.5, 0.34, 0.33), skin.lightened(0.05), STATIC, 9, 16)
+	for s in [-1.0, 1.0]:
+		f.ball(Vector3(s * 0.19, 1.5, -0.16), Vector3(0.23, 0.13, 0.13), skin.lightened(0.04), STATIC, 7, 10)
+		for k in 3: # abdomen
+			f.ball(Vector3(s * 0.1, 1.27 - k * 0.12, -0.24 - k * 0.02), Vector3(0.1, 0.055, 0.07), skin.lightened(0.05), STATIC, 5, 8)
+		f.ball(Vector3(s * 0.52, 1.56, 0.02), Vector3(0.21, 0.19, 0.21), iron, STATIC, 7, 12)
+		for k in 3:
+			f.tube([Vector3(s * (0.45 + k * 0.1), 1.7 - k * 0.05, 0), Vector3(s * (0.5 + k * 0.15), 1.9 - k * 0.11, 0.02)], [0.045, 0.0], bone, STATIC, 6)
+		var arm := ARM_L if s < 0 else ARM_R
+		f.tube([Vector3(s * 0.55, 1.52, 0), Vector3(s * 0.7, 1.22, -0.03), Vector3(s * 0.7, 1.0, -0.12), Vector3(s * 0.68, 0.72, -0.28)], [0.15, 0.19, 0.14, 0.12], skin, arm, 10)
+		f.tube([Vector3(s * 0.69, 0.98, -0.13), Vector3(s * 0.68, 0.78, -0.25)], [0.165, 0.15], iron, arm, 10)
+		f.ball(Vector3(s * 0.67, 0.64, -0.31), Vector3(0.13, 0.13, 0.13), skin.darkened(0.15), arm, 7, 10)
+		var leg := LEG_L if s < 0 else LEG_R
+		f.tube([Vector3(s * 0.2, 0.92, 0), Vector3(s * 0.26, 0.55, -0.06), Vector3(s * 0.25, 0.3, -0.02), Vector3(s * 0.25, 0.06, 0)], [0.2, 0.19, 0.14, 0.12], skin.darkened(0.1), leg, 10)
+		f.ball(Vector3(s * 0.25, 0.07, -0.1), Vector3(0.15, 0.08, 0.23), iron, leg, 6, 10)
+		f.ball(Vector3(s * 0.085, 1.83, -0.225), Vector3(0.05, 0.026, 0.025), eye, GLOW, 5, 8)
+		f.tube([Vector3(s * 0.02, 1.88, -0.23), Vector3(s * 0.15, 1.9, -0.2)], [0.03, 0.025], skin.darkened(0.45), STATIC, 6)
+		f.tube([Vector3(s * 0.09, 1.66, -0.22), Vector3(s * 0.11, 1.8, -0.28)], [0.032, 0.0], bone, STATIC, 6)
+		var hs: Array = [[0.42, 2.12, 0.3, 2.42], [0.5, 1.95, 0.62, 2.35], [0.3, 2.15, 0.52, 2.5], [0.42, 1.98, 0.36, 1.68]][kind]
+		f.tube([Vector3(s * 0.15, 1.95, 0), Vector3(s * hs[0], hs[1], 0.0), Vector3(s * hs[2], hs[3], -0.12)], [0.085, 0.07, 0.0], Color(0.12, 0.1, 0.1), STATIC, 8, bone)
+	f.ball(Vector3(0, 1.8, -0.03), Vector3(0.21, 0.22, 0.21), skin, STATIC, 9, 14)
+	f.ball(Vector3(0, 1.68, -0.12), Vector3(0.17, 0.1, 0.13), skin.darkened(0.12), STATIC, 7, 12)
+	f.robe([[0.98, 0.37], [0.8, 0.4], [0.5, 0.44]], Color(0.25, 0.13, 0.09), 7, 0.2, 26, 0.9)
+	f.tube([Vector3(0, 1.0, 0), Vector3(0, 0.9, 0)], [0.385, 0.385], iron, STATIC, 18)
+	f.ball(Vector3(0, 0.95, -0.37), Vector3(0.11, 0.1, 0.05), bone, STATIC, 6, 10)
+	# maza con púas en la mano derecha
+	var h := Vector3(0.67, 0.64, -0.31)
+	f.tube([h + Vector3(0, 0.05, 0.25), h + Vector3(0, 0, -0.5), h + Vector3(0, -0.02, -0.65), h + Vector3(0, -0.05, -1.1), h + Vector3(0, -0.05, -1.2)], [0.04, 0.055, 0.13, 0.19, 0.08], Color(0.3, 0.19, 0.11), ARM_R, 10)
+	for k in 8:
+		var a := k * 2.4
+		var p := h + Vector3(cos(a) * 0.16, -0.04 + sin(a) * 0.16, -0.72 - k * 0.055)
+		f.tube([p, p + Vector3(cos(a), sin(a), 0) * 0.15], [0.035, 0.0], iron.lightened(0.3), ARM_R, 5)
+	return f.build()
+
+
+## Media luna de luz del tajo de la espada, acostada y mirando hacia -z.
+static func crescent() -> ArrayMesh:
+	var f := MeshFactory.new()
+	for i in 17:
+		var a := lerpf(0.12, PI - 0.12, i / 16.0)
+		var thick := sin((a - 0.12) / (PI - 0.24) * PI)
+		for r in [1.0, 1.0 - thick * 0.32]:
+			f._v.append(Vector3(cos(a) * r, 0, -sin(a) * r * 0.62 + 0.3))
+			f._n.append(Vector3.UP)
+			f._c.append(Color(1, 1, 1))
+			f._uv.append(Vector2(i / 16.0, 0.0 if r == 1.0 else 1.0))
+		if i:
+			var b := i * 2
+			f._i.append_array([b - 2, b - 1, b, b, b - 1, b + 1])
+	return f.build()

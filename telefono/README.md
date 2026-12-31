@@ -10,6 +10,8 @@ Mundos listos: **1. El Desierto** y **2. Galilea** (tres niveles cada uno).
 - Elige puertas buenas (Oración, Palabra, Ayuno) y evita Temor y Duda.
 - Acércate a los enfermos para sanarlos. Al vencer al jefe, toca rápido para atarlo.
 - En Galilea, llama a Pedro, Andrés, Jacobo y Juan. Con ellos puedes echar la **Red** de luz.
+- Recoge la **armadura de Dios** (Efesios 6): espada, escudo, coraza, cinto, calzado y yelmo. Cada pieza protege o da fuerza.
+- Los **gigantes** cierran el paso: esquiva su maza y sus dardos hasta vencerlos.
 - Algunos enfermos hablan: elige la palabra que Jesús les dijo.
 
 ## Abrirlo en la computadora
@@ -23,12 +25,15 @@ Instala Godot 4.8, pulsa *Importar*, elige `telefono/project.godot` y presiona F
 | `scripts/mesh_factory.gd` | Forma y colores de los personajes |
 | `scripts/world.gd` | Escenario, cámara y efectos |
 | `scripts/main.gd` | Pantallas y control táctil |
+| `scripts/armor_row.gd` | Dibujo de la armadura en la pantalla |
+| `audio/voz/` | Voces de los versículos |
 | `tools/make_audio.py` | Música y sonidos |
 
 ## Pruebas
 ```
 godot --headless --path telefono --import
-godot --headless --path telefono -s tests/run_tests.gd
+godot --headless --path telefono -s tests/run_tests.gd        # reglas
+godot --headless --path telefono -s tests/run_tests.gd -- 3   # dificultad de un nivel (1 a 6)
 godot --headless --path telefono -s tests/run_app_tests.gd
 ```
 
@@ -42,4 +47,7 @@ La llave de firma no se guarda en el repositorio.
 
 ## Licencias
 Textos: Reina-Valera 1909 (dominio público). Tipografías Cinzel y Alegreya Sans: OFL, en `fonts/`.
-Modelos y sonidos: generados por el código de este proyecto.
+Modelos, música y efectos: generados por el código de este proyecto. Voces: generadas con inteligencia artificial (ElevenLabs).
+
+## Si un teléfono va lento o parpadea
+En el inicio, cambia *Gráficos* a **ligeros**. También se activa solo cuando el juego va lento.

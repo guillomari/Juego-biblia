@@ -20,7 +20,7 @@ func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
 	lvl = int(a[0])
 	out = a[1]
-	video = a.size() > 2
+	video = a.has("video")
 	RenderingServer.render_loop_enabled = video
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -56,6 +56,8 @@ func _process(_dt: float) -> bool:
 		snap("01_intro")
 	elif n == 55:
 		main.start_play()
+		if OS.get_cmdline_user_args().has("ligero"):
+			main.world.set_light(true)
 	if n < 60:
 		return false
 	var cine: String = main.world._cine.get("k", "")
@@ -75,6 +77,16 @@ func _process(_dt: float) -> bool:
 			snap("heal%d_%d" % [s.healed, s.disciples.size()])
 		if main.world._net_t > 0.25 and main.world._net_t < 0.6 and cine == "":
 			snap("red")
+		if cine == "armor" and main.world._cine.t > 1.1:
+			snap("armadura%d" % s.armor.size())
+		if cine == "giant" and main.world._cine.t > 1.1:
+			snap("gigante%d" % s.giants[0].max)
+		if cine == "" and s.state == "run" and not s.giants.is_empty() and s.giants[0].z > -6.0 and s.giants[0].push <= 0.0:
+			snap("golpe%d" % s.giants[0].max)
+		if cine == "" and s.pickups.size() > 0 and s.pickups[0].z > -9.0 and s.state == "run":
+			snap("pieza%d" % s.armor.size())
+		if main.world._shield_t < 0.4:
+			snap("escudo")
 		if cine == "boss" and main.world._cine.t > 1.8:
 			snap("u_jefe")
 		if cine == "" and not s.orbs.is_empty() and s.orbs[0].t > 0.5:
@@ -88,7 +100,7 @@ func _process(_dt: float) -> bool:
 	if n == end_at:
 		print("nivel %d: %s, %d capturas" % [lvl + 1, s.state, shots.size()])
 		quit(0 if s.state == "won" else 1)
-	if n > 6000:
+	if n > 9000:
 		print("no terminó")
 		quit(1)
 	return false

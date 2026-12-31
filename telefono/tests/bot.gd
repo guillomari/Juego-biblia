@@ -25,10 +25,20 @@ static func act(s: Sim) -> void:
 			x = s.ex[i]
 	if not s.boss.is_empty() and best < -10.0:
 		x = s.boss.x
+	var giant := false
+	for g in s.giants:
+		if g.z > best - 2.0:
+			giant = true
+			x = g.x
+			if g.push <= 0.0 and g.z > -7.0: # apartarse del golpe
+				x = g.x + (2.6 if g.x < 0.0 else -2.6)
 	for g in s.gates:
 		if g.z > -14.0:
 			x = -1.8 if gate_score(s, g.l) > gate_score(s, g.r) else 1.8
 	for p in s.people:
+		if p.z > -9.0 and p.z < 1.0:
+			x = p.x
+	for p in s.pickups:
 		if p.z > -9.0 and p.z < 1.0:
 			x = p.x
 	if not s.orbs.is_empty() and s.orbs[0].t > 0.35:
@@ -50,5 +60,5 @@ static func act(s: Sim) -> void:
 		for i in s.ex.size():
 			if s.ez[i] > -9.0 and absf(s.ex[i] - s.player_x) < 2.5:
 				near += 1
-		if near > 12 or (not s.boss.is_empty() and s.boss.here and absf(s.boss.x - s.player_x) < 2.0):
+		if near > 12 or giant or (not s.boss.is_empty() and s.boss.here and absf(s.boss.x - s.player_x) < 2.0):
 			s.cast_net()

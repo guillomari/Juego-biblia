@@ -1,5 +1,6 @@
 extends SceneTree
-## godot --headless --path telefono -s tests/run_tests.gd
+## godot --headless --path telefono -s tests/run_tests.gd            (reglas)
+## godot --headless --path telefono -s tests/run_tests.gd -- 3        (dificultad del nivel 3; se pueden correr en paralelo)
 
 const Bot := preload("res://tests/bot.gd")
 
@@ -40,6 +41,39 @@ func play(i: int, mode: int, rng_seed := 7, fps := 60.0, quiet := false) -> Sim:
 
 
 func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty():
+		rules()
+	else:
+		difficulty(int(args[0]) - 1)
+	print("%d fallos" % fails)
+	quit(1 if fails else 0)
+
+
+func difficulty(i: int) -> void:
+	var w := play(i, 1)
+	check(w.state == "won", "nivel %d se puede ganar" % (i + 1))
+	check(w.time > 60.0 and w.time < 170.0, "nivel %d dura entre 1 y 3 minutos" % (i + 1))
+	if i == 3:
+		check(w.disciples.size() == 4, "se llama a los cuatro discípulos")
+	play(i, 2)
+	check(play(i, 0).state == "lost", "nivel %d exige moverse" % (i + 1))
+	var wins := [0, 0]
+	var low := 100.0
+	for k in 12:
+		for m in 2:
+			var s := play(i, m + 1, 100 + k, 30.0 if k % 2 else 60.0, true)
+			if s.state == "won":
+				wins[m] += 1
+				if m == 0:
+					low = minf(low, s.faith)
+	print("      nivel %d, 12 partidas al azar: gana el hábil %d, el torpe %d" % [i + 1, wins[0], wins[1]])
+	check(wins[0] >= 11, "nivel %d no depende de la suerte" % (i + 1))
+	if i == 0:
+		check(wins[1] >= 6, "el nivel 1 perdona a un jugador torpe")
+
+
+func rules() -> void:
 	var s := bare()
 	s._apply_gate(["add", 10])
 	check(s.angels == 13, "Oración suma ángeles")
@@ -145,12 +179,85 @@ func _initialize() -> void:
 	s.answer(true)
 	check(s.healed == 1 and s.state == "run" and s.quiz_index == 0 and s.boss.is_empty(), "la palabra correcta lo sana")
 
+	s = bare()
+	s.giants.append({"x": 0.0, "z": -10.0, "hp": 1e9, "max": 1e9, "name": "Potestad", "push": 0.0, "orb": 99.0, "hit": 0.0})
+	s.angels = 60
+	for i in 60 * 3:
+		s.step(1.0 / 60.0)
+	check(s.angels == 42 and s.giants[0].z < -1.2, "el gigante golpea una vez y retrocede")
+	check(s.clock == 0.0 and s.time > 2.9, "el camino espera a que caiga el gigante")
+	s.angels = 5
+	for i in 60 * 9:
+		s.step(1.0 / 60.0)
+		s.faith = 100.0
+	check(s.gates.size() + s.angels > 0 and s._help < 9.0, "con pocos ángeles llega ayuda en la pelea")
+	s.angels = 42
+	s._hit_giant(0, 2e9)
+	check(s.giants.is_empty() and s.angels == 50, "al caer el gigante vienen más ángeles")
+
+	s = bare()
+	s.angels = 100
+	s.pickups.append({"x": 0.0, "z": -1.0, "piece": "escudo"})
+	s.step(0.016)
+	check(s.armor == ["escudo"] and s.shield == 1.0, "se recoge el escudo")
+	s._hurt(18, 38.0)
+	check(s.angels == 100 and s.shield == 0.0, "el escudo detiene un golpe entero")
+	s._hurt(18, 38.0)
+	check(s.angels == 82, "sin recargar, el siguiente golpe duele")
+	s.armor.append("cinto")
+	for i in 10:
+		s._hurt(1, 4.0)
+	check(s.angels == 76, "con el cinto se pierden 6 de cada 10")
+	s.armor.append("coraza")
+	s.angels = 0
+	s._hurt(1, 4.0)
+	s._hurt(1, 4.0)
+	check(s.faith == 98.0 or s.faith == 96.0, "la cota de justicia protege la fe")
+	s.armor.append("yelmo")
+	s.faith = -5.0
+	s.step(0.016)
+	check(s.state == "run" and s.faith == 40.0, "el yelmo levanta una vez")
+	s.faith = -5.0
+	s.step(0.016)
+	check(s.state == "lost", "el yelmo no levanta dos veces")
+
+	s = bare()
+	s.armor.append("espada")
+	s.angels = 0
+	s._volley = 1e9 # solo la espada
+	s._wave(12, 0.0, 1.2, -6.0)
+	for i in 40:
+		s.step(1.0 / 60.0)
+	check(s.ex.is_empty() and s.cast_out == 12, "la espada atraviesa a todo el grupo")
+	s.boss = {"x": 0.0, "z": Sim.BOSS_Z, "hp": 1.0, "max": 100.0, "t": 0.0, "orb": 9.0, "add": 9.0, "hit": 0.0, "here": true}
+	s.quiz_index = 3
+	for i in 200:
+		s.step(1.0 / 60.0)
+	check(s.state == "bind", "la espada también puede vencer al jefe")
+
+	for l in Levels.ALL:
+		var last := 0.0
+		var seen := []
+		for e in l.events:
+			if e.t < last:
+				check(false, "eventos en orden")
+			last = e.t
+			if e.k == "armor":
+				if e.p in seen or not Levels.ARMOR.has(e.p):
+					check(false, "pieza repetida o desconocida")
+				seen.append(e.p)
+		for v in [l.say_in, l.say_cast] + l.say_out + seen:
+			check(ResourceLoader.exists("res://audio/voz/%s.mp3" % v), "existe la voz " + v)
+
 	for l in Levels.ALL:
 		var qs: Array = l.quiz.duplicate()
 		for e in l.events:
 			if e.has("ask"):
 				qs.append(e.ask)
 		for q in qs:
+			for v in [q.vq, q.va]:
+				if not ResourceLoader.exists("res://audio/voz/%s.mp3" % v):
+					check(false, "falta la voz " + v)
 			check(q.others.size() == 2 and not q.a in q.others, "opciones distintas: " + q.aref)
 
 	var tmp := "user://prueba.cfg"
@@ -172,25 +279,3 @@ func _initialize() -> void:
 	f.close()
 	check(Progress.is_open(2, tmp) and Progress.current_world(tmp) == 1, "el guardado de la versión 0.1 sirve")
 	DirAccess.remove_absolute(tmp)
-
-	for i in Levels.ALL.size():
-		var w := play(i, 1)
-		check(w.state == "won", "nivel %d se puede ganar" % (i + 1))
-		check(w.time > 45.0 and w.time < 125.0, "nivel %d dura entre 1 y 2 minutos" % (i + 1))
-	check(play(0, 2).state == "won", "el nivel 1 perdona a un jugador torpe")
-	for i in range(1, Levels.ALL.size()):
-		play(i, 2)
-	check(play(3, 1).disciples.size() == 4, "se llama a los cuatro discípulos")
-	check(play(2, 0).state == "lost", "el nivel 3 exige moverse")
-
-	for i in Levels.ALL.size():
-		var wins := [0, 0]
-		for k in 12:
-			for m in 2:
-				if play(i, m + 1, 100 + k, 30.0 if k % 2 else 60.0, true).state == "won":
-					wins[m] += 1
-		print("      nivel %d, 12 partidas al azar: gana el hábil %d, el torpe %d" % [i + 1, wins[0], wins[1]])
-		check(wins[0] >= 11, "nivel %d no depende de la suerte" % (i + 1))
-
-	print("%d fallos" % fails)
-	quit(1 if fails else 0)
