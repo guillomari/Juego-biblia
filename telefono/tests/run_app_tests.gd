@@ -76,13 +76,49 @@ func _process(_dt: float) -> bool:
 	check(main._panel != null, "aparece la tentación")
 	main._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	check(s.state == "quiz" and main._panel != null, "una llamada no cierra la tentación")
-	main._answer(1)
+	main._answer(false)
 	main._process(0.016)
 	check(s.faith == 75.0 and main._panel != null and main.screen == "play", "respuesta mala deja reintentar")
 	for i in 3:
-		main._answer(2)
+		main._answer(false)
 	main._process(0.016)
 	check(main.screen == "panel" and s.state == "lost", "fallar siempre lleva a orar de nuevo")
+
+	main.show_intro(4)
+	main.start_play()
+	s = main.sim
+	s.people.append({"x": 0.0, "z": -1.0, "name": "Leproso", "call": false, "ask": Levels.ASK_LEPER})
+	main._process(0.016)
+	main._process(0.016)
+	check(s.state == "quiz" and main._panel != null, "el leproso habla")
+	main._answer(true)
+	main._process(0.016)
+	check(s.healed == 1 and main._panel == null and s.state == "run", "la palabra lo sana y sigue el juego")
+	s.net = 1.0
+	main._process(0.016)
+	check(main._net_button.visible and not main._net_button.disabled, "botón Red listo")
+	main._net_button.pressed.emit()
+	check(s.net == 0.0, "el botón echa la red")
+	s.net = 1.0
+	touch(0, Vector2(300, 900), true)
+	var tap := InputEventScreenTouch.new()
+	tap.index = 1
+	tap.pressed = true
+	tap.position = main._net_button.get_global_rect().get_center()
+	root.push_input(tap, true)
+	check(s.net == 0.0 and main._fingers.size() == 1, "el segundo dedo echa la red sin soltar a Jesús")
+
+	main.show_intro(5)
+	main.start_play()
+	s = main.sim
+	s.boss = {"x": 0.0, "z": Sim.BOSS_Z, "hp": 1.0, "max": 100.0, "t": 0.0, "orb": 9.0, "add": 9.0, "hit": 0.0, "here": true}
+	s.quiz_index = 1
+	s._hit_boss(5.0)
+	for i in 12:
+		s.tap_bind()
+	for i in 60:
+		main._process(0.05)
+	check(main.screen == "panel" and s.healed == 1 and main.world._followers.size() == 5, "el hombre cautivo queda libre y sigue a Jesús")
 
 	main.show_intro(0)
 	main.start_play()

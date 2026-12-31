@@ -5,11 +5,30 @@ const V4 := "Escrito está: No con solo el pan vivirá el hombre, mas con toda p
 const V7 := "Escrito está además: No tentarás al Señor tu Dios."
 const V10 := "Vete, Satanás, que escrito está: Al Señor tu Dios adorarás y á él solo servirás."
 
-const TEMPTATIONS := [
-	{"q": "Si eres Hijo de Dios, di que estas piedras se hagan pan.", "qref": "Mateo 4:3", "a": V4, "aref": "Mateo 4:4"},
-	{"q": "Si eres Hijo de Dios, échate abajo.", "qref": "Mateo 4:6", "a": V7, "aref": "Mateo 4:7"},
-	{"q": "Todo esto te daré, si postrado me adorares.", "qref": "Mateo 4:9", "a": V10, "aref": "Mateo 4:10"},
+const LEPER := "Quiero, sé limpio."
+const PARALYTIC := "Levántate, y toma tu lecho, y vete á tu casa."
+const REBUKE := "Enmudece, y sal de él."
+const FOLLOW := "Venid en pos de mí, y os haré pescadores de hombres."
+
+const WORLDS := [
+	{"name": "El Desierto", "end": "Mundo 1 completo. Sigue Galilea."},
+	{"name": "Galilea", "end": "Mundo 2 completo. Próximo: el mar y Gadara."},
 ]
+const PER_WORLD := 3
+
+const HINT_BAD := "Esa palabra es verdad, pero no responde a esto."
+
+## Preguntas del jefe, en orden. "at": fracción de vida en que se detiene. "a": respuesta correcta.
+const TEMPTATIONS := [
+	{"at": 0.8, "head": "Tentación 1 de 3", "ask": "¿Con qué palabra responde Jesús?", "q": "Si eres Hijo de Dios, di que estas piedras se hagan pan.", "qref": "Mateo 4:3", "a": V4, "aref": "Mateo 4:4", "others": [V7, V10], "cost": 25.0},
+	{"at": 0.5, "head": "Tentación 2 de 3", "ask": "¿Con qué palabra responde Jesús?", "q": "Si eres Hijo de Dios, échate abajo.", "qref": "Mateo 4:6", "a": V7, "aref": "Mateo 4:7", "others": [V4, V10], "cost": 25.0},
+	{"at": 0.2, "head": "Tentación 3 de 3", "ask": "¿Con qué palabra responde Jesús?", "q": "Todo esto te daré, si postrado me adorares.", "qref": "Mateo 4:9", "a": V10, "aref": "Mateo 4:10", "others": [V4, V7], "cost": 25.0},
+]
+const UNCLEAN := [
+	{"at": 0.5, "head": "El espíritu inmundo da voces", "ask": "¿Qué le ordena Jesús?", "q": "¿Qué tienes con nosotros, Jesús Nazareno? ¿Has venido á destruirnos?", "qref": "Marcos 1:24", "a": REBUKE, "aref": "Marcos 1:25", "others": [LEPER, FOLLOW], "cost": 25.0},
+]
+const ASK_LEPER := {"head": "Un leproso, de rodillas", "ask": "¿Qué le dice Jesús?", "q": "Si quieres, puedes limpiarme.", "qref": "Marcos 1:40", "a": LEPER, "aref": "Marcos 1:41", "others": [PARALYTIC, REBUKE], "cost": 10.0}
+const ASK_PARALYTIC := {"head": "Un paralítico", "ask": "¿Qué le dice Jesús?", "q": "Entonces vinieron á él unos trayendo un paralítico, que era traído por cuatro.", "qref": "Marcos 2:3", "a": PARALYTIC, "aref": "Marcos 2:11", "others": [LEPER, FOLLOW], "cost": 10.0}
 
 const ALL := [
 	{
@@ -17,7 +36,7 @@ const ALL := [
 		"intro": "Entonces Jesús fué llevado del Espíritu al desierto, para ser tentado del diablo.", "intro_ref": "Mateo 4:1",
 		"outro": "Porque no nos ha dado Dios el espíritu de temor, sino el de fortaleza, y de amor, y de templanza.", "outro_ref": "2 Timoteo 1:7",
 		"boss": {"name": "Espíritu de Temor", "hp": 1300.0, "kind": 0, "orb_every": 3.6, "minions": 8},
-		"quiz": false,
+		"quiz": [],
 		"events": [
 			{"t": 1.0, "k": "gate", "l": ["add", 5], "r": ["add", 2]},
 			{"t": 4.0, "k": "wave", "n": 36, "x": 0.0, "w": 2.5},
@@ -36,7 +55,7 @@ const ALL := [
 		"intro": "Y habiendo ayunado cuarenta días y cuarenta noches, después tuvo hambre.", "intro_ref": "Mateo 4:2",
 		"outro": "Porque no tenemos lucha contra sangre y carne; sino contra principados, contra potestades...", "outro_ref": "Efesios 6:12",
 		"boss": {"name": "Principado del Desierto", "hp": 3400.0, "kind": 1, "orb_every": 2.9, "minions": 12},
-		"quiz": false,
+		"quiz": [],
 		"events": [
 			{"t": 1.0, "k": "gate", "l": ["add", 4], "r": ["add", 8]},
 			{"t": 4.0, "k": "wave", "n": 72, "x": -1.0, "w": 2.8},
@@ -57,7 +76,7 @@ const ALL := [
 		"intro": "Y llegándose á él el tentador, dijo: Si eres Hijo de Dios, di que estas piedras se hagan pan.", "intro_ref": "Mateo 4:3",
 		"outro": "El diablo entonces le dejó: y he aquí los ángeles llegaron y le servían.", "outro_ref": "Mateo 4:11",
 		"boss": {"name": "Satanás", "hp": 7000.0, "kind": 2, "orb_every": 2.3, "minions": 16},
-		"quiz": true,
+		"quiz": TEMPTATIONS,
 		"events": [
 			{"t": 1.0, "k": "gate", "l": ["add", 10], "r": ["pow", 0.5]},
 			{"t": 4.0, "k": "wave", "n": 85, "x": 1.0, "w": 2.8},
@@ -74,4 +93,83 @@ const ALL := [
 			{"t": 60.0, "k": "boss"},
 		],
 	},
+	{
+		"name": "Pescadores de hombres", "theme": "shore", "music": "galilea",
+		"intro": "Venid en pos de mí, y os haré pescadores de hombres.", "intro_ref": "Mateo 4:19",
+		"outro": "El pueblo asentado en tinieblas, vió gran luz; y á los sentados en región y sombra de muerte, luz les esclareció.", "outro_ref": "Mateo 4:16",
+		"boss": {"name": "Espíritu de Tinieblas", "hp": 3200.0, "kind": 3, "orb_every": 3.0, "minions": 10},
+		"quiz": [],
+		"events": [
+			{"t": 1.0, "k": "gate", "l": ["add", 6], "r": ["add", 3]},
+			{"t": 4.0, "k": "wave", "n": 50, "x": 0.5, "w": 2.6},
+			{"t": 9.0, "k": "person", "x": -2.4, "call": "Pedro"},
+			{"t": 11.0, "k": "person", "x": -2.4, "call": "Andrés"},
+			{"t": 14.0, "k": "wave", "n": 110, "x": 0.0, "w": 3.6},
+			{"t": 20.0, "k": "gate", "l": ["mul", 2], "r": ["add", -6]},
+			{"t": 23.0, "k": "wave", "n": 120, "x": 0.4, "w": 3.2},
+			{"t": 25.0, "k": "brute", "n": 2, "x": 0.0, "w": 1.6},
+			{"t": 30.0, "k": "person", "x": -2.4, "call": "Jacobo"},
+			{"t": 32.0, "k": "person", "x": -2.4, "call": "Juan"},
+			{"t": 34.0, "k": "gate", "l": ["add", 8], "r": ["pow", 0.5]},
+			{"t": 37.0, "k": "wave", "n": 230, "x": 0.0, "w": 3.8},
+			{"t": 40.0, "k": "brute", "n": 3, "x": 0.0, "w": 2.6},
+			{"t": 48.0, "k": "boss"},
+		],
+	},
+	{
+		"name": "Al ponerse el sol", "theme": "village", "music": "galilea", "disciples": true,
+		"intro": "Y cuando fué la tarde, luego que el sol se puso, traían á él todos los que tenían mal, y endemoniados.", "intro_ref": "Marcos 1:32",
+		"outro": "El mismo tomó nuestras enfermedades, y llevó nuestras dolencias.", "outro_ref": "Mateo 8:17",
+		"boss": {"name": "Espíritu de Enfermedad", "hp": 5200.0, "kind": 4, "orb_every": 3.0, "orbs": 2, "minions": 14},
+		"quiz": [],
+		"events": [
+			{"t": 1.0, "k": "gate", "l": ["add", 5], "r": ["add", 10]},
+			{"t": 4.0, "k": "person", "x": 2.4, "name": "Suegra de Pedro", "done": "La fiebre la dejó"},
+			{"t": 6.0, "k": "wave", "n": 95, "x": -0.5, "w": 3.2},
+			{"t": 13.0, "k": "person", "x": -2.0, "name": "Leproso", "done": "¡El leproso fué limpio!", "ask": ASK_LEPER},
+			{"t": 16.0, "k": "gate", "l": ["pow", 0.5], "r": ["mul", 0.5]},
+			{"t": 18.0, "k": "wave", "n": 150, "x": 0.0, "w": 3.6},
+			{"t": 21.0, "k": "brute", "n": 3, "x": 0.0, "w": 2.4},
+			{"t": 26.0, "k": "person", "x": 2.6},
+			{"t": 28.0, "k": "person", "x": -0.5},
+			{"t": 30.0, "k": "gate", "l": ["mul", 2], "r": ["add", 12]},
+			{"t": 33.0, "k": "wave", "n": 240, "x": 0.0, "w": 3.8},
+			{"t": 42.0, "k": "person", "x": 1.8, "name": "Paralítico", "done": "¡El paralítico anda!", "ask": ASK_PARALYTIC},
+			{"t": 45.0, "k": "gate", "l": ["add", 12], "r": ["add", -12]},
+			{"t": 47.0, "k": "wave", "n": 260, "x": 0.0, "w": 3.8},
+			{"t": 50.0, "k": "brute", "n": 5, "x": 0.0, "w": 3.2},
+			{"t": 59.0, "k": "boss"},
+		],
+	},
+	{
+		"name": "En la sinagoga", "theme": "synagogue", "music": "battle", "disciples": true, "captive": true,
+		"intro": "Y había en la sinagoga de ellos un hombre con espíritu inmundo, el cual dió voces.", "intro_ref": "Marcos 1:23",
+		"outro": "¿Qué nueva doctrina es ésta, que con potestad aun á los espíritus inmundos manda, y le obedecen?", "outro_ref": "Marcos 1:27",
+		"boss": {"name": "Espíritu inmundo", "hp": 8200.0, "kind": 5, "orb_every": 2.5, "orbs": 2, "minions": 18},
+		"quiz": UNCLEAN,
+		"events": [
+			{"t": 1.0, "k": "gate", "l": ["pow", 0.5], "r": ["add", 10]},
+			{"t": 4.0, "k": "wave", "n": 100, "x": 0.8, "w": 3.0},
+			{"t": 8.0, "k": "brute", "n": 2, "x": -1.0, "w": 1.4},
+			{"t": 12.0, "k": "gate", "l": ["add", 14], "r": ["add", -10]},
+			{"t": 15.0, "k": "wave", "n": 170, "x": -0.4, "w": 3.4},
+			{"t": 22.0, "k": "person", "x": 2.6},
+			{"t": 24.0, "k": "gate", "l": ["mul", 0.5], "r": ["mul", 2]},
+			{"t": 27.0, "k": "wave", "n": 260, "x": 0.0, "w": 3.8},
+			{"t": 31.0, "k": "brute", "n": 4, "x": 0.0, "w": 3.0},
+			{"t": 38.0, "k": "person", "x": -2.6},
+			{"t": 40.0, "k": "gate", "l": ["pow", 0.5], "r": ["add", 14]},
+			{"t": 43.0, "k": "wave", "n": 330, "x": 0.0, "w": 3.8},
+			{"t": 48.0, "k": "brute", "n": 6, "x": 0.0, "w": 3.4},
+			{"t": 57.0, "k": "boss"},
+		],
+	},
 ]
+
+
+static func world_of(i: int) -> int:
+	return i / PER_WORLD
+
+
+static func is_last(i: int) -> bool:
+	return i % PER_WORLD == PER_WORLD - 1

@@ -15,7 +15,7 @@ static func act(s: Sim) -> void:
 		s.tap_bind()
 		return
 	if s.state == "quiz":
-		s.answer(s.quiz_index)
+		s.answer(true)
 		return
 	var x := s.player_x
 	var best := -99.0
@@ -31,7 +31,24 @@ static func act(s: Sim) -> void:
 	for p in s.people:
 		if p.z > -9.0 and p.z < 1.0:
 			x = p.x
-	for o in s.orbs:
-		if o.t > 0.45 and absf(o.x - x) < 1.5:
-			x = o.x + (1.7 if o.x < 0.0 else -1.7)
+	if not s.orbs.is_empty() and s.orbs[0].t > 0.35:
+		var pick := x
+		var cost := 1e9
+		for k in 29: # el lugar libre más cercano
+			var c := -3.5 + k * 0.25
+			var bad := 0.0
+			for o in s.orbs:
+				if absf(o.x - c) < 1.4:
+					bad = 100.0
+			if bad + absf(c - s.player_x) < cost:
+				cost = bad + absf(c - s.player_x)
+				pick = c
+		x = pick
 	s.set_target(x)
+	if s.net >= 1.0:
+		var near := 0
+		for i in s.ex.size():
+			if s.ez[i] > -9.0 and absf(s.ex[i] - s.player_x) < 2.5:
+				near += 1
+		if near > 12 or (not s.boss.is_empty() and s.boss.here and absf(s.boss.x - s.player_x) < 2.0):
+			s.cast_net()

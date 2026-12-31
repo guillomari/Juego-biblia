@@ -1,6 +1,6 @@
 extends SceneTree
 ## Juega solo en la app real y guarda capturas.
-## xvfb-run godot --path telefono --fixed-fps 30 -s tests/shots.gd -- <nivel 0-2> <carpeta>
+## xvfb-run godot --path telefono --fixed-fps 30 -s tests/shots.gd -- <nivel 0-5> <carpeta>
 ## Con --write-movie y un tercer argumento "video" graba la partida completa.
 
 const Bot := preload("res://tests/bot.gd")
@@ -62,17 +62,19 @@ func _process(_dt: float) -> bool:
 	if main.screen == "play":
 		if s.state == "quiz":
 			if main._panel and main._panel.modulate.a > 0.95:
-				if shots.has("w_tentacion%d" % s.quiz_index) and pending == "":
-					main._answer(s.quiz_index)
+				if shots.has("w_pregunta%d" % (s.quiz_index * 10 + s.healed)) and pending == "":
+					main._answer(true)
 				else:
-					snap("w_tentacion%d" % s.quiz_index)
+					snap("w_pregunta%d" % (s.quiz_index * 10 + s.healed))
 		elif s.state != "bind" or n % 3 == 0:
 			Bot.act(s)
 		for t in [5, 11, 18, 24, 34, 44]:
 			if s.time > t and s.state == "run" and s.boss.is_empty() and cine == "":
 				snap("t%02d" % t)
 		if cine == "heal" and main.world._cine.t > 1.0:
-			snap("heal%d" % s.healed)
+			snap("heal%d_%d" % [s.healed, s.disciples.size()])
+		if main.world._net_t > 0.25 and main.world._net_t < 0.6 and cine == "":
+			snap("red")
 		if cine == "boss" and main.world._cine.t > 1.8:
 			snap("u_jefe")
 		if cine == "" and not s.orbs.is_empty() and s.orbs[0].t > 0.5:

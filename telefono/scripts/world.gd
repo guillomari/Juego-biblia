@@ -9,7 +9,15 @@ const THEMES := {
 		"sand": Color(0.78, 0.47, 0.32), "shade": Color(0.38, 0.2, 0.22), "rock": Color(0.56, 0.28, 0.23), "dir": Vector3(-32, -48, 0)},
 	"night": {"sky": Color(0.14, 0.17, 0.33), "top": Color(0.02, 0.03, 0.09), "sun": Color(0.62, 0.74, 1.0), "sun_e": 0.95, "amb": Color(0.36, 0.42, 0.72), "amb_e": 0.6,
 		"sand": Color(0.44, 0.41, 0.45), "shade": Color(0.19, 0.17, 0.24), "rock": Color(0.31, 0.28, 0.35), "dir": Vector3(-48, 28, 0)},
+	"shore": {"scene": "shore", "sky": Color(0.95, 0.85, 0.72), "top": Color(0.3, 0.58, 0.86), "sun": Color(1.0, 0.93, 0.8), "sun_e": 1.1, "amb": Color(0.66, 0.74, 0.82), "amb_e": 0.45,
+		"sand": Color(0.8, 0.66, 0.46), "shade": Color(0.55, 0.42, 0.28), "rock": Color(0.5, 0.52, 0.3), "dir": Vector3(-46, 52, 0), "side": Color(0.5, 0.58, 0.26)},
+	"village": {"scene": "village", "sky": Color(0.96, 0.56, 0.36), "top": Color(0.28, 0.24, 0.48), "sun": Color(1.0, 0.7, 0.45), "sun_e": 1.15, "amb": Color(0.62, 0.52, 0.68), "amb_e": 0.5,
+		"sand": Color(0.72, 0.55, 0.38), "shade": Color(0.44, 0.3, 0.22), "rock": Color(0.45, 0.38, 0.28), "dir": Vector3(-34, 40, 0), "side": Color(0.5, 0.46, 0.25)},
+	"synagogue": {"scene": "synagogue", "sky": Color(0.2, 0.12, 0.09), "top": Color(0.05, 0.03, 0.05), "sun": Color(1.0, 0.8, 0.55), "sun_e": 0.95, "amb": Color(0.62, 0.48, 0.42), "amb_e": 0.55,
+		"sand": Color(0.74, 0.63, 0.49), "shade": Color(0.42, 0.33, 0.26), "rock": Color(0.4, 0.3, 0.25), "dir": Vector3(-58, 24, 0)},
 }
+const DISCIPLES := ["Pedro", "Andrés", "Jacobo", "Juan"]
+const CAPTIVE_KIND := 1
 const GOOD := Color(1.0, 0.76, 0.25)
 const POWER := Color(0.35, 0.75, 1.0)
 const BAD := Color(0.75, 0.12, 0.3)
@@ -26,7 +34,8 @@ var _sky_mat := ProceduralSkyMaterial.new()
 var _sun := DirectionalLight3D.new()
 var _ground_mat := ShaderMaterial.new()
 var _rock_mat := StandardMaterial3D.new()
-var _rocks: Array[Dictionary] = []
+var _scenery := {} ## escena -> lista de {mm, node, items}
+var _scene := ""
 var _scroll := 0.0
 var _jesus := MeshInstance3D.new()
 var _jesus_mat: ShaderMaterial
@@ -43,7 +52,12 @@ var _blobs: MultiMesh
 var _glows: MultiMesh
 var _people: Array[MultiMesh] = []
 var _angel_pos := PackedVector2Array()
-var _followers: Array[Vector3] = []
+var _followers: Array[Dictionary] = [] ## {p, kind}; 0-2 sanados, 3-6 discípulos
+var _names: Array[Label3D] = []
+var _net := MeshInstance3D.new()
+var _net_t := 1.0
+var _net_from := Vector3.ZERO
+var _net_w := 3.0
 var _gate_nodes: Array[Node3D] = []
 var _orb_nodes: Array[Node3D] = []
 var _puffs: Array[Dictionary] = []
@@ -53,6 +67,7 @@ var _look := Vector3(0, 0, -6)
 var _shake := 0.0
 var _clock := 0.0
 var _boss_leave := 0.0
+var _captive_free := false
 var _label_font: Font = preload("res://fonts/cinzel-700.woff2")
 
 
@@ -86,7 +101,7 @@ func _ready() -> void:
 	cam.fov = 52.0
 	cam.current = true
 	_build_ground()
-	_build_rocks()
+	_build_scenery()
 
 	_jesus_mat = _crowd_mat(1.4, 0.5)
 	_jesus_mat.set_shader_parameter("stride", 0.22)
@@ -101,7 +116,7 @@ func _ready() -> void:
 	add_child(_ring)
 	_ring.rotation.x = -PI / 2
 
-	for k in 3:
+	for k in 6:
 		_boss_meshes.append(MeshFactory.boss(k))
 	var bm := _crowd_mat(1.4, 0.5)
 	bm.set_shader_parameter("rim", Color(1.0, 0.25, 0.15, 0.7))
@@ -140,8 +155,32 @@ func _ready() -> void:
 	_angels = _multi(MeshFactory.angel(), am, Sim.MAX_ANGELS)
 	for c in [[Color(0.42, 0.5, 0.36), Color(0.75, 0.62, 0.42)], [Color(0.5, 0.33, 0.24), Color(0.36, 0.42, 0.56)], [Color(0.34, 0.42, 0.56), Color(0.8, 0.74, 0.62)]]:
 		var mm := _multi(MeshFactory.person(c[0], c[1]), _crowd_mat(1.36, 0.5), 8)
-		mm.visible_instance_count = 0
 		_people.append(mm)
+	for c in [[Color(0.3, 0.42, 0.55), Color(0.74, 0.62, 0.42), Color(0.46, 0.42, 0.38), true], [Color(0.56, 0.42, 0.24), Color(0.36, 0.22, 0.14), Color(0.32, 0.18, 0.09), true],
+			[Color(0.36, 0.44, 0.28), Color(0.7, 0.6, 0.45), Color(0.12, 0.08, 0.06), true], [Color(0.72, 0.6, 0.4), Color(0.2, 0.36, 0.5), Color(0.38, 0.22, 0.1), false]]:
+		_people.append(_multi(MeshFactory.person(c[0], c[1], c[2], c[3]), _crowd_mat(1.36, 0.5), 8))
+	for i in 4:
+		var l := Label3D.new()
+		l.font = _label_font
+		l.font_size = 60
+		l.pixel_size = 0.0085
+		l.outline_size = 18
+		l.modulate = Color(1.0, 0.9, 0.65)
+		l.outline_modulate = Color(0.1, 0.04, 0.05, 0.9)
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.visible = false
+		add_child(l)
+		_names.append(l)
+	var nq := QuadMesh.new()
+	nq.orientation = PlaneMesh.FACE_Y
+	_net.mesh = nq
+	var nm := ShaderMaterial.new()
+	nm.shader = preload("res://shaders/net.gdshader")
+	_net.material_override = nm
+	_net.visible = false
+	_net.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_net)
 
 	var q := QuadMesh.new()
 	q.orientation = PlaneMesh.FACE_Y
@@ -150,7 +189,7 @@ func _ready() -> void:
 	blob.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	blob.albedo_texture = _radial()
 	blob.albedo_color = Color(0.07, 0.03, 0.05, 0.62)
-	_blobs = _multi(q, blob, Sim.MAX_ENEMIES + Sim.MAX_ANGELS + 20, false)
+	_blobs = _multi(q, blob, Sim.MAX_ENEMIES + Sim.MAX_ANGELS + 40, false)
 	var sq := QuadMesh.new()
 	sq.orientation = PlaneMesh.FACE_Y
 	_shots = _multi(sq, _glow_mat(), Sim.MAX_SHOTS, true)
@@ -174,9 +213,20 @@ func start(s: Sim) -> void:
 	_ground_mat.set_shader_parameter("sand", t.sand)
 	_ground_mat.set_shader_parameter("shade", t.shade)
 	_rock_mat.albedo_color = t.rock
+	_scene = t.get("scene", "desert")
+	_ground_mat.set_shader_parameter("side_color", t.get("side", t.sand))
+	_ground_mat.set_shader_parameter("side_mix", 0.85 if t.has("side") else 0.0)
+	_ground_mat.set_shader_parameter("sea", 1.0 if _scene == "shore" else 0.0)
+	_ground_mat.set_shader_parameter("paved", 1.0 if _scene == "synagogue" else 0.0)
+	for k in _scenery:
+		for g in _scenery[k]:
+			g.node.visible = k == _scene
+	_net.visible = false
+	_net_t = 1.0
 	_boss.mesh = _boss_meshes[s.level.boss.kind]
 	_boss.visible = false
 	_boss_leave = 0.0
+	_captive_free = false
 	for c in _chains:
 		c.visible = false
 	for n in _gate_nodes + _orb_nodes:
@@ -185,6 +235,8 @@ func start(s: Sim) -> void:
 	_orb_nodes.clear()
 	_angel_pos.clear()
 	_followers.clear()
+	for d in s.disciples:
+		_followers.append({"p": Vector3(randf_range(-2, 2), 0, 5), "kind": 3 + DISCIPLES.find(d)})
 	_puffs.clear()
 	_cine = {}
 	slow = 1.0
@@ -198,7 +250,8 @@ func update(dt: float, moving: bool) -> void:
 	if walking:
 		_scroll += Sim.SCROLL * dt * slow
 	_ground_mat.set_shader_parameter("scroll", _scroll)
-	_update_rocks()
+	_update_scenery()
+	_update_net(dt)
 	_update_jesus(dt, walking)
 	_update_crowds(dt)
 	_update_gates()
@@ -214,12 +267,17 @@ func on_event(e: Dictionary) -> void:
 			if _puffs.size() < PUFFS - 4:
 				var col := Color(0.8, 0.1, 0.2) if e.bad else Color(1.0, 0.72, 0.3)
 				_puff(Vector3(e.x, 0.7, e.z), col, 0.95, 0.4, Vector3(randf_range(-0.6, 0.6), 2.4, 0))
-		"heal":
+		"net":
+			_net_t = 0.0
+			_net_from = Vector3(e.x, 0, 0)
+			_net_w = e.w
+			_shake = 0.25
+		"heal", "call":
 			for i in 36:
 				_puff(Vector3(e.x, 0.2, e.z), Color(1.0, 0.85, 0.5), randf_range(0.25, 0.7), randf_range(0.8, 1.8),
 					Vector3(randf_range(-1.2, 1.2), randf_range(0.8, 3.0), randf_range(-1.2, 1.2)))
 			_puff(Vector3(e.x, 1.0, e.z), Color(1.0, 0.9, 0.65), 4.5, 1.3, Vector3.ZERO)
-			_followers.append(Vector3(e.x, 0, e.z))
+			_followers.append({"p": Vector3(e.x, 0, e.z), "kind": 3 + DISCIPLES.find(e.name) if e.k == "call" else int(absf(e.x) * 10.0) % 3})
 			_cine = {"k": "heal", "t": 0.0, "d": 1.9, "p": Vector3(e.x, 0, e.z)}
 		"boss_here":
 			_cine = {"k": "boss", "t": 0.0, "d": 2.4}
@@ -341,22 +399,20 @@ func _build_ground() -> void:
 	add_child(g)
 
 
-func _build_rocks() -> void:
+func _build_scenery() -> void:
 	_rock_mat.vertex_color_use_as_albedo = true
 	_rock_mat.roughness = 1.0
 	_rock_mat.metallic_specular = 0.0
+	var flat := _crowd_mat(1.0, 0.5)
+	flat.set_shader_parameter("walk", 0.0)
+	flat.set_shader_parameter("rim", Color(1, 1, 1, 0.0))
+	flat.set_shader_parameter("glow", 1.7)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 40
+	var rocks: Array[ArrayMesh] = []
 	for k in 3:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = MeshFactory.rock(k * 11 + 3)
-		mm.instance_count = 42
-		var n := MultiMeshInstance3D.new()
-		n.multimesh = mm
-		n.material_override = _rock_mat
-		n.custom_aabb = AABB(Vector3(-40, -5, -90), Vector3(80, 40, 120))
-		add_child(n)
+		rocks.append(MeshFactory.rock(k * 11 + 3))
+	for k in 3:
 		var items := []
 		for i in 42:
 			var side := -1.0 if i % 2 else 1.0
@@ -369,18 +425,81 @@ func _build_rocks() -> void:
 			elif tier == 2:
 				s = Vector3(rng.randf_range(4.0, 6.5), rng.randf_range(6.0, 11.0), rng.randf_range(4.0, 7.0))
 				x = rng.randf_range(15.0, 19.0)
-			items.append({"b": Basis(Vector3.UP, rng.randf() * TAU).scaled(s), "x": x * side, "z": (i + k / 3.0) * 82.0 / 42.0})
-		_rocks.append({"mm": mm, "items": items})
+			items.append({"b": Basis(Vector3.UP, rng.randf() * TAU).scaled(s), "p": Vector3(x * side, 0, (i + k / 3.0) * 82.0 / 42.0)})
+		_add_scenery("desert", rocks[k], _rock_mat, items)
+
+	# sides: -1 izquierda, 1 derecha, 0 ambos. face: la puerta mira al camino.
+	var put := func(scene: String, mesh: Mesh, mat: Material, count: int, side: int, x0: float, x1: float, s0: float, s1: float, face := false, tall := 1.0, y := 0.0) -> void:
+		var items := []
+		for i in count:
+			var sd := float(side) if side != 0 else (-1.0 if i % 2 else 1.0)
+			var sc := rng.randf_range(s0, s1)
+			var yaw := (0.0 if sd < 0.0 else PI) + (rng.randf_range(-0.12, 0.12) if face else rng.randf() * TAU)
+			items.append({"b": Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * tall, sc)),
+				"p": Vector3(rng.randf_range(x0, x1) * sd, y, (i + rng.randf_range(-0.12, 0.12)) * 82.0 / count)})
+		_add_scenery(scene, mesh, mat, items)
+	var olive := MeshFactory.olive()
+	var palm := MeshFactory.palm()
+	var jars := MeshFactory.jars()
+	var grass := MeshFactory.grass()
+	put.call("shore", rocks[0], _rock_mat, 14, 1, 24.0, 30.0, 8.0, 12.0, false, 0.7)
+	put.call("shore", rocks[1], _rock_mat, 12, -1, 38.0, 46.0, 9.0, 14.0, false, 0.6)
+	put.call("shore", rocks[2], _rock_mat, 16, -1, 5.2, 6.6, 0.25, 0.55, false, 0.7)
+	put.call("shore", olive, flat, 13, 1, 7.0, 12.0, 1.0, 1.6)
+	put.call("shore", palm, flat, 8, 1, 5.8, 6.6, 0.9, 1.25)
+	put.call("shore", MeshFactory.house(false), flat, 5, 1, 13.0, 16.0, 1.0, 1.3, true)
+	put.call("shore", MeshFactory.boat(), flat, 8, -1, 8.2, 12.0, 1.0, 1.35, false, 1.0, -0.35)
+	put.call("shore", grass, flat, 44, 1, 4.7, 9.0, 0.8, 1.6)
+	put.call("village", MeshFactory.house(true), flat, 22, 0, 7.6, 8.4, 1.0, 1.3, true)
+	put.call("village", MeshFactory.house(false), flat, 18, 0, 12.5, 15.0, 1.2, 1.7, true)
+	put.call("village", rocks[0], _rock_mat, 14, 0, 26.0, 32.0, 9.0, 13.0, false, 0.75)
+	put.call("village", palm, flat, 10, 0, 5.3, 5.8, 0.9, 1.3)
+	put.call("village", jars, flat, 18, 0, 4.9, 5.4, 0.8, 1.2)
+	put.call("village", MeshFactory.lamp(), flat, 12, 0, 4.7, 5.0, 0.8, 0.95)
+	put.call("synagogue", MeshFactory.column(), flat, 20, 0, 5.6, 5.6, 1.15, 1.15, true)
+	put.call("synagogue", MeshFactory.wall(), flat, 20, 0, 9.0, 9.0, 1.0, 1.0, true, 1.2)
+	put.call("synagogue", MeshFactory.lamp(), flat, 18, 0, 4.7, 4.8, 1.0, 1.1)
+	put.call("synagogue", jars, flat, 8, 0, 6.9, 7.3, 0.9, 1.2)
+
+
+func _add_scenery(scene: String, mesh: Mesh, mat: Material, items: Array) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = items.size()
+	for i in items.size():
+		mm.set_instance_color(i, Color.WHITE)
+		mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	n.material_override = mat
+	n.custom_aabb = AABB(Vector3(-60, -5, -90), Vector3(120, 40, 120))
+	n.visible = false
+	add_child(n)
+	if not _scenery.has(scene):
+		_scenery[scene] = []
+	_scenery[scene].append({"mm": mm, "node": n, "items": items})
 
 
 # --- cada cuadro ---
 
-func _update_rocks() -> void:
-	for r in _rocks:
-		for i in r.items.size():
-			var it: Dictionary = r.items[i]
-			var z := fposmod(it.z + _scroll, 82.0) - 68.0
-			r.mm.set_instance_transform(i, Transform3D(it.b, Vector3(it.x, 0.0, z)))
+func _update_scenery() -> void:
+	for g in _scenery[_scene]:
+		for i in g.items.size():
+			var p: Vector3 = g.items[i].p
+			g.mm.set_instance_transform(i, Transform3D(g.items[i].b, Vector3(p.x, p.y, fposmod(p.z + _scroll, 82.0) - 68.0)))
+
+
+func _update_net(dt: float) -> void:
+	_net_t += dt / 0.75
+	_net.visible = _net_t < 1.0
+	if _net.visible:
+		var f := 1.0 - pow(1.0 - _net_t, 2.5)
+		_net.position = Vector3(_net_from.x, 0.9 + sin(f * PI) * 1.6, lerpf(-1.0, -7.0, f))
+		_net.scale = Vector3(_net_w * 2.0, 1.0, 13.0) * lerpf(0.25, 1.0, f)
+		_net.material_override.set_shader_parameter("fade", 1.0 - pow(_net_t, 3.0))
 
 
 func _update_jesus(dt: float, walking: bool) -> void:
@@ -410,11 +529,11 @@ func _update_crowds(dt: float) -> void:
 	var flip := Basis(Vector3.UP, PI)
 	for i in n:
 		var ph := sim.ephase[i]
-		var s := 0.88 + ph * 0.28
+		var s := (0.88 + ph * 0.28) * sim.esize[i]
 		var p := Vector3(sim.ex[i], 0, sim.ez[i])
 		_demons.set_instance_transform(i, Transform3D(flip.scaled(Vector3(s, s, s)), p))
 		_demons.set_instance_custom_data(i, Color(ph, 0, 0, 0))
-		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(0.95, 1, 0.8)), p + Vector3(0, 0.03, 0)))
+		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(0.95 * sim.esize[i], 1, 0.8 * sim.esize[i])), p + Vector3(0, 0.03, 0)))
 		blob += 1
 
 	while _angel_pos.size() < sim.angels:
@@ -422,7 +541,7 @@ func _update_crowds(dt: float) -> void:
 	if _angel_pos.size() > sim.angels:
 		_angel_pos.resize(sim.angels)
 	var spread := sim.radius()
-	var back := 3.2 if _cine.get("k") == "heal" or (sim.state == "won" and boss_gone()) else 0.0 # despejar la vista de Jesús
+	var back := 3.2 if _cine.get("k") == "heal" or not sim._asking.is_empty() or (sim.state == "won" and boss_gone()) else 0.0 # despejar la vista de Jesús
 	var angel_size := lerpf(0.82, 0.62, minf(sim.angels / 80.0, 1.0))
 	_angels.visible_instance_count = sim.angels
 	for i in sim.angels:
@@ -437,29 +556,57 @@ func _update_crowds(dt: float) -> void:
 		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(0.9, 1, 0.8)), Vector3(p.x, 0.03, p.z)))
 		blob += 1
 
-	var counts := [0, 0, 0]
-	for i in sim.people.size():
-		var pr := sim.people[i]
-		var k := (int(absf(pr.x) * 10.0)) % 3
-		var b := Basis.from_euler(Vector3(-0.55, PI + 0.3, 0.0))
-		_people[k].set_instance_transform(counts[k], Transform3D(b, Vector3(pr.x, -0.42, pr.z)))
-		_people[k].set_instance_custom_data(counts[k], Color(0, 1, 0, 0))
-		counts[k] += 1
+	var counts := [0, 0, 0, 0, 0, 0, 0]
+	var place := func(k: int, t: Transform3D, custom: Color) -> void:
+		if counts[k] < 8:
+			_people[k].set_instance_transform(counts[k], t)
+			_people[k].set_instance_custom_data(counts[k], custom)
+			counts[k] += 1
+	var shown: Array[Dictionary] = []
+	shown.assign(sim.people)
+	if not sim._asking.is_empty():
+		shown.append(sim._asking)
+	var tag := 0
+	for pr in shown:
+		var who: String = pr.get("name", "")
+		var top := 1.75
+		if pr.get("call", false):
+			var yaw := atan2(-(sim.player_x - pr.x), pr.z)
+			place.call(3 + DISCIPLES.find(who), Transform3D(Basis(Vector3.UP, yaw), Vector3(pr.x, 0, pr.z)), Color(0, 0, 0, 0))
+			top = 2.45
+		elif who in ["Paralítico", "Suegra de Pedro"]:
+			place.call(int(absf(pr.x) * 10.0) % 3, Transform3D(Basis.from_euler(Vector3(PI / 2, 0.5, 0)), Vector3(pr.x, 0.28, pr.z - 0.5)), Color(0, 1, 0, 0))
+			top = 1.2
+		else:
+			place.call(int(absf(pr.x) * 10.0) % 3, Transform3D(Basis.from_euler(Vector3(-0.55, PI + 0.3, 0.0)), Vector3(pr.x, -0.42, pr.z)), Color(0, 1, 0, 0))
 		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(1.3, 1, 1.3)), Vector3(pr.x, 0.03, pr.z)))
 		blob += 1
+		if who != "" and tag < _names.size():
+			_names[tag].text = who
+			_names[tag].position = Vector3(pr.x, top, pr.z)
+			_names[tag].visible = sim.state == "run"
+			tag += 1
+	while tag < _names.size():
+		_names[tag].visible = false
+		tag += 1
 	for i in _followers.size():
-		var goal := Vector3(clampf(sim.player_x + (-1.0 if i % 2 else 1.0) * 0.85, -4.2, 4.2), 0, 1.9 + (i / 2) * 1.0)
-		if _cine.get("k") == "heal" and i == _followers.size() - 1:
-			goal = _followers[i]
-		_followers[i] = _followers[i].lerp(goal, 1.0 - exp(-3.0 * dt))
-		var k := i % 3
-		_people[k].set_instance_transform(counts[k], Transform3D(Basis.IDENTITY if _cine.get("k") != "heal" or i < _followers.size() - 1
-			else Basis(Vector3.UP, atan2(-(sim.player_x - _followers[i].x), -(0.0 - _followers[i].z))), _followers[i]))
-		_people[k].set_instance_custom_data(counts[k], Color(i * 0.37, 0, 0, 0))
-		counts[k] += 1
-		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(1.0, 1, 0.9)), _followers[i] + Vector3(0, 0.03, 0)))
+		var fo := _followers[i]
+		var goal := Vector3(clampf(sim.player_x + (-1.0 if i % 2 else 1.0) * 0.85, -4.2, 4.2), 0, 1.3 + (i / 2) * 1.0)
+		var greeting: bool = _cine.get("k") == "heal" and i == _followers.size() - 1
+		if greeting:
+			goal = fo.p
+		fo.p = fo.p.lerp(goal, 1.0 - exp(-3.0 * dt))
+		place.call(fo.kind, Transform3D(Basis(Vector3.UP, atan2(-(sim.player_x - fo.p.x), fo.p.z)) if greeting else Basis.IDENTITY, fo.p), Color(i * 0.37, 0, 0, 0))
+		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(1.0, 1, 0.9)), fo.p + Vector3(0, 0.03, 0)))
 		blob += 1
-	for k in 3:
+	if sim.level.get("captive", false) and not sim.boss.is_empty() and not _captive_free:
+		var bp := _boss.position if _boss_leave == 0.0 else Vector3(sim.boss.x, 0, sim.boss.z)
+		var cp := Vector3(bp.x, 0, bp.z + 1.7)
+		place.call(CAPTIVE_KIND, Transform3D(Basis.from_euler(Vector3(-0.35, PI, sin(_clock * 7.0) * 0.08)), cp - Vector3(0, 0.25, 0)), Color(0, 1, 0, 0))
+		if boss_gone():
+			_captive_free = true
+			_followers.insert(0, {"p": cp, "kind": CAPTIVE_KIND}) # al lado de Jesús en la victoria
+	for k in counts.size():
 		_people[k].visible_instance_count = counts[k]
 	_blobs.visible_instance_count = blob
 
@@ -536,7 +683,7 @@ func _update_boss(dt: float) -> void:
 		return
 	var k: int = sim.level.boss.kind
 	_boss.visible = _boss_leave < 1.6
-	var size: float = [2.0, 2.2, 2.35][k]
+	var size: float = [2.0, 2.2, 2.35, 2.1, 2.1, 2.35][k]
 	_boss.scale = Vector3.ONE * size
 	_boss.position = Vector3(sim.boss.x, 0, sim.boss.z)
 	_boss.rotation.y = PI
@@ -642,6 +789,10 @@ func _update_camera(dt: float) -> void:
 			if side.z > 0.0 or (absf(side.z) < 0.2 and side.x * px > 0.0):
 				side = -side
 			eye = mid + side * 4.6 + Vector3(0, 0.65, -1.2)
+			var over := absf(eye.x) - 4.2 # sin salirse del camino: ahí hay casas y palmeras
+			if over > 0.0:
+				eye.x = clampf(eye.x, -4.2, 4.2)
+				eye.z -= over
 			look = mid
 			slow = 0.0
 		else:
@@ -660,6 +811,11 @@ func _update_camera(dt: float) -> void:
 		eye = Vector3(px + sin(a) * 1.4, 1.9, -5.6)
 		look = Vector3(px, 0.35, 0.4)
 		speed = 3.0
+	elif sim.state == "quiz" and not sim._asking.is_empty():
+		var p := Vector3(sim._asking.x, 0, sim._asking.z)
+		eye = Vector3((p.x + px) * 0.5, 2.2, -10.5)
+		look = Vector3((p.x + px) * 0.5, -0.7, 0.0)
+		speed = 5.0
 	elif sim.state == "quiz":
 		eye = Vector3(px * 0.5 + 1.5, 2.6, 6.0)
 		look = Vector3(sim.boss.x * 0.6, 2.4, sim.boss.z)

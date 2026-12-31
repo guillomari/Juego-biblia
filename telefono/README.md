@@ -1,12 +1,16 @@
-# Camino de Luz · Mundo 1: el Desierto
+# Camino de Luz
 
 Juego 3D para Android hecho con [Godot 4.8](https://godotengine.org/download).
+
+Mundos listos: **1. El Desierto** y **2. Galilea** (tres niveles cada uno).
 
 ## Cómo se juega
 - **Un dedo:** desliza para mover a Jesús. La luz sale sola.
 - **Dos dedos:** acercan o alejan la cámara. En computadora: flechas o ratón, y la rueda.
 - Elige puertas buenas (Oración, Palabra, Ayuno) y evita Temor y Duda.
 - Acércate a los enfermos para sanarlos. Al vencer al jefe, toca rápido para atarlo.
+- En Galilea, llama a Pedro, Andrés, Jacobo y Juan. Con ellos puedes echar la **Red** de luz.
+- Algunos enfermos hablan: elige la palabra que Jesús les dijo.
 
 ## Abrirlo en la computadora
 Instala Godot 4.8, pulsa *Importar*, elige `telefono/project.godot` y presiona F5.

@@ -13,7 +13,7 @@ func check(ok: bool, msg: String) -> void:
 
 
 func bare() -> Sim:
-	return Sim.new({"events": [], "quiz": true, "boss": Levels.ALL[2].boss})
+	return Sim.new({"events": [], "quiz": Levels.TEMPTATIONS, "boss": Levels.ALL[2].boss})
 
 
 ## mode: 0 inmóvil, 1 hábil, 2 torpe (reacciona cada 1.2 s)
@@ -90,11 +90,13 @@ func _initialize() -> void:
 	s.boss = {"x": 0.0, "z": Sim.BOSS_Z, "hp": 100.0, "max": 100.0, "t": 0.0, "orb": 9.0, "add": 9.0, "hit": 0.0, "here": true}
 	s._hit_boss(500.0)
 	check(s.state == "quiz" and s.boss.hp == 80.0, "un golpe enorme no salta la tentación")
-	check(not s.answer(2) and s.state == "quiz" and s.faith == 75.0, "respuesta mala resta fe y deja reintentar")
-	check(s.answer(0) and s.state == "run", "respuesta buena sigue el combate")
-	for k in [1, 2]:
+	s.answer(false)
+	check(s.state == "quiz" and s.faith == 75.0, "respuesta mala resta fe y deja reintentar")
+	s.answer(true)
+	check(s.state == "run" and s.quiz_index == 1, "respuesta buena sigue el combate")
+	for k in 2:
 		s._hit_boss(500.0)
-		s.answer(k)
+		s.answer(true)
 	s._hit_boss(500.0)
 	check(s.state == "bind", "tras las tres tentaciones se puede atar")
 	for i in 11:
@@ -103,26 +105,85 @@ func _initialize() -> void:
 	s.tap_bind()
 	check(s.state == "won", "atado y echado fuera")
 
+	s = bare()
+	s.people.append({"x": -2.0, "z": -1.0, "healed": false, "name": "Pedro", "call": true, "ask": {}})
+	s.set_target(3.5)
+	s.player_x = 3.5
+	for i in 200:
+		s.step(1.0 / 60.0)
+	check(s.disciples.is_empty() and s.people.size() == 1 and s.people[0].z < 0.0, "un discípulo que pasas de largo vuelve")
+	s.set_target(-2.0)
+	for i in 600:
+		s.step(1.0 / 60.0)
+	check(s.disciples == ["Pedro"] and s.healed == 0, "llamar a Pedro lo suma una vez")
+
+	s = bare()
+	check(not s.cast_net(), "sin discípulos no hay red")
+	s.disciples.assign(["Pedro"])
+	s.net = 1.0
+	s._wave(30, 0.0, 1.5, -5.0)
+	s._wave(1, 3.7, 0.1, -5.0)
+	check(s.cast_net() and s.ex.size() == 1 and s.net == 0.0, "la red atrapa lo de delante y se gasta")
+	check(not s.cast_net(), "la red necesita recargarse")
+	s.boss = {"x": 0.0, "z": Sim.BOSS_Z, "hp": 81.0, "max": 100.0, "t": 0.0, "orb": 9.0, "add": 9.0, "hit": 0.0, "here": true}
+	s.net = 1.0
+	s.cast_net()
+	check(s.state == "quiz" and s.boss.hp == 80.0, "la red tampoco salta una pregunta")
+
+	s = bare()
+	s.angels = 20
+	s._wave(1, 0.0, 0.7, -0.6, Sim.BRUTE_SIZE)
+	s.step(0.016)
+	check(s.angels == 15, "un demonio fuerte cuesta 5 ángeles")
+
+	s = bare()
+	s.people.append({"x": 0.0, "z": -1.0, "name": "Leproso", "call": false, "ask": Levels.ASK_LEPER})
+	s.step(0.016)
+	check(s.state == "quiz" and s.healed == 0 and s.question.qref == "Marcos 1:40", "el leproso habla antes de ser sanado")
+	s.answer(false)
+	check(s.faith == 90.0 and s.state == "quiz", "fallar con un enfermo resta 10")
+	s.answer(true)
+	check(s.healed == 1 and s.state == "run" and s.quiz_index == 0 and s.boss.is_empty(), "la palabra correcta lo sana")
+
+	for l in Levels.ALL:
+		var qs: Array = l.quiz.duplicate()
+		for e in l.events:
+			if e.has("ask"):
+				qs.append(e.ask)
+		for q in qs:
+			check(q.others.size() == 2 and not q.a in q.others, "opciones distintas: " + q.aref)
+
 	var tmp := "user://prueba.cfg"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	f.store_string("[mundo1]\nabierto=\"zzz\"\n")
 	f.close()
-	check(Progress.load_unlocked(tmp) == 0, "progreso dañado empieza en el nivel 1")
-	Progress.unlock(1, tmp)
-	Progress.unlock(0, tmp)
-	check(Progress.load_unlocked(tmp) == 1, "el progreso no retrocede")
+	check(Progress.is_open(0, tmp) and not Progress.is_open(1, tmp), "progreso dañado empieza en el nivel 1")
+	Progress.won(0, tmp)
+	Progress.won(1, tmp)
+	Progress.won(0, tmp)
+	check(Progress.is_open(2, tmp), "el progreso no retrocede")
+	check(Progress.is_open(3, tmp) and not Progress.is_open(4, tmp), "el Mundo 2 abre su primer nivel para todos")
+	Progress.won(3, tmp)
+	check(Progress.is_open(4, tmp) and Progress.is_open(2, tmp), "avanzar en Galilea conserva el Desierto")
+	Progress.won(5, tmp)
+	check(Progress.current_world(tmp) == 1, "tras el último nivel no apunta a un mundo inexistente")
+	f = FileAccess.open(tmp, FileAccess.WRITE)
+	f.store_string("[mundo1]\nabierto=2\n")
+	f.close()
+	check(Progress.is_open(2, tmp) and Progress.current_world(tmp) == 1, "el guardado de la versión 0.1 sirve")
 	DirAccess.remove_absolute(tmp)
 
-	for i in 3:
+	for i in Levels.ALL.size():
 		var w := play(i, 1)
 		check(w.state == "won", "nivel %d se puede ganar" % (i + 1))
 		check(w.time > 45.0 and w.time < 125.0, "nivel %d dura entre 1 y 2 minutos" % (i + 1))
 	check(play(0, 2).state == "won", "el nivel 1 perdona a un jugador torpe")
-	play(1, 2)
-	play(2, 2)
+	for i in range(1, Levels.ALL.size()):
+		play(i, 2)
+	check(play(3, 1).disciples.size() == 4, "se llama a los cuatro discípulos")
 	check(play(2, 0).state == "lost", "el nivel 3 exige moverse")
 
-	for i in 3:
+	for i in Levels.ALL.size():
 		var wins := [0, 0]
 		for k in 12:
 			for m in 2:

@@ -28,6 +28,9 @@ var _count := Label.new()
 var _hint := Label.new()
 var _bind_bar := ProgressBar.new()
 var _hurt_flash := ColorRect.new()
+var _net_button: Button
+var _net_bar := ProgressBar.new()
+var _world := 0
 var _fingers := {}
 var _hint_until := 0.0
 var _clock := 0.0
@@ -46,6 +49,7 @@ func _ready() -> void:
 	_ui.theme = theme
 	layer.add_child(_ui)
 	_build_hud()
+	_world = Progress.current_world()
 	show_title()
 
 
@@ -53,20 +57,28 @@ func _ready() -> void:
 
 func show_title() -> void:
 	screen = "title"
-	_begin_sim(0)
+	_begin_sim(_world * Levels.PER_WORLD)
 	world.zoom = 1.0
 	_hud.visible = false
 	sound.music("calm")
 	var box := _open_panel(false)
 	_text(box, "Camino de Luz", 74, GOLD, TITLE_FONT)
-	_text(box, "Mundo 1 · El Desierto", 36, CREAM, BOLD_FONT)
-	_gap(box, 440)
-	var unlocked := Progress.load_unlocked()
-	for i in Levels.ALL.size():
-		var b := _button(box, "%d. %s" % [i + 1, Levels.ALL[i].name], func() -> void: show_intro(i), i == unlocked)
-		if i > unlocked:
+	_text(box, "Mundo %d · %s" % [_world + 1, Levels.WORLDS[_world].name], 38, CREAM, BOLD_FONT)
+	_gap(box, 330)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 16)
+	box.add_child(tabs)
+	for w in Levels.WORLDS.size():
+		_button(tabs, Levels.WORLDS[w].name, func() -> void:
+			_world = w
+			show_title(), w == _world)
+	var newest := Progress.unlocked_in(_world)
+	for k in Levels.PER_WORLD:
+		var i := _world * Levels.PER_WORLD + k
+		var b := _button(box, "%d. %s" % [k + 1, Levels.ALL[i].name], func() -> void: show_intro(i), k == newest)
+		if not Progress.is_open(i):
 			b.disabled = true
-			b.text = "%d. Gana el nivel anterior" % (i + 1)
+			b.text = "%d. Gana el nivel anterior" % (k + 1)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	box.add_child(row)
@@ -83,20 +95,21 @@ func show_credits() -> void:
 	var box := _open_panel()
 	_text(box, "Créditos", 52, GOLD, TITLE_FONT)
 	_text(box, "Textos bíblicos: Reina-Valera 1909, dominio público.", 31)
-	_text(box, "Los ejércitos de ángeles, los demonios en multitud, las sanidades en el desierto, el Espíritu de Temor y el Principado del Desierto son una representación creativa. El relato bíblico está en Mateo 4 y Lucas 4.", 31)
+	_text(box, "Los ejércitos de ángeles, los demonios en multitud, las sanidades en el desierto, la red de luz y los espíritus con nombre propio (de Temor, de Tinieblas, el Principado del Desierto) son una representación creativa. También se reúnen en un mismo nivel sanidades de distintos momentos. El relato está en Mateo 4 y 8, Marcos 1 y 2, y Lucas 4 y 13.", 31)
 	_text(box, "Hecho con Godot Engine (licencia MIT). Tipografías Cinzel y Alegreya Sans (licencia OFL).", 31)
 	_button(box, "Volver", show_title, true)
 
 
 func show_intro(i: int) -> void:
 	level_index = i
+	_world = Levels.world_of(i)
 	screen = "panel"
 	_begin_sim(i)
 	world.zoom = 0.0
 	_hud.visible = false
 	var l: Dictionary = Levels.ALL[i]
 	var box := _open_panel()
-	_text(box, "Nivel %d" % (i + 1), 34, CREAM, BOLD_FONT)
+	_text(box, "%s · Nivel %d" % [Levels.WORLDS[_world].name, i % Levels.PER_WORLD + 1], 34, CREAM, BOLD_FONT)
 	_text(box, l.name, 50, GOLD, TITLE_FONT)
 	_verse(box, l.intro, l.intro_ref)
 	_button(box, "Comenzar", start_play, true)
@@ -108,8 +121,8 @@ func start_play() -> void:
 	screen = "play"
 	won_wait = false
 	_hud.visible = true
-	sound.music("battle")
-	hint(["Desliza el dedo para mover a Jesús", "Acércate a los enfermos para sanarlos", "Responde al tentador con la Palabra"][level_index], 4.5)
+	sound.music(sim.level.get("music", "battle"))
+	hint(["Desliza el dedo para mover a Jesús", "Acércate a los enfermos para sanarlos", "Responde al tentador con la Palabra", "Acércate a los pescadores para llamarlos", "Toca Red para atrapar a los demonios", "Libera al hombre cautivo"][level_index], 4.5)
 
 
 func show_pause() -> void:
@@ -127,43 +140,51 @@ func show_pause() -> void:
 
 
 func show_quiz(note := "") -> void:
-	var t: Dictionary = Levels.TEMPTATIONS[sim.quiz_index]
+	var t: Dictionary = sim.question
 	_fingers.clear()
-	var box := _open_panel()
-	_text(box, "Tentación %d de 3" % (sim.quiz_index + 1), 32, Color(1.0, 0.5, 0.42), BOLD_FONT)
+	var sick := not sim._asking.is_empty()
+	var box := _open_panel(true, sick)
+	_text(box, t.head, 32, CREAM if sick else Color(1.0, 0.5, 0.42), BOLD_FONT)
 	_verse(box, t.q, t.qref)
-	_text(box, note if note else "¿Con qué palabra responde Jesús?", 32, Color(1.0, 0.6, 0.5) if note else GOLD, BOLD_FONT)
-	var order := [0, 1, 2]
-	order.shuffle()
-	for k in order:
-		var b := _button(box, Levels.TEMPTATIONS[k].a, func() -> void: _answer(k))
+	_text(box, note if note else t.ask, 32, Color(1.0, 0.6, 0.5) if note else GOLD, BOLD_FONT)
+	var options: Array = [t.a] + t.others
+	options.shuffle()
+	for o in options:
+		var b := _button(box, o, func() -> void: _answer(o == t.a))
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.add_theme_font_size_override("font_size", 30)
-		b.custom_minimum_size.y = 128
+		b.custom_minimum_size.y = 96 if sick else 128
 
 
-func _answer(k: int) -> void:
-	if sim.answer(k):
+func _answer(right: bool) -> void:
+	if sim.state != "quiz":
+		return
+	var t := sim.question
+	var boss_asked := sim._asking.is_empty()
+	sim.answer(right)
+	if right:
 		_close_panel()
-		hint(Levels.TEMPTATIONS[k].aref + "  ·  +12 ángeles", 2.5)
+		hint(t.aref + ("  ·  +12 ángeles" if boss_asked else ""), 2.5)
 	elif sim.state == "quiz":
-		show_quiz("Esa palabra es verdad, pero no responde a esto. Fe −25")
+		show_quiz("%s Fe −%d" % [Levels.HINT_BAD, int(t.cost)])
 
 
 func show_won() -> void:
 	screen = "panel"
 	_hud.visible = false
-	Progress.unlock(level_index + 1)
+	Progress.won(level_index)
 	var l: Dictionary = Levels.ALL[level_index]
 	var box := _open_panel(true, true)
-	_text(box, "¡Echado fuera!" if level_index < 2 else "¡Victoria!", 54, GOLD, TITLE_FONT)
+	_text(box, "¡Victoria!" if Levels.is_last(level_index) else "¡Echado fuera!", 54, GOLD, TITLE_FONT)
 	_verse(box, l.outro, l.outro_ref)
-	_text(box, "Sanados: %d     Demonios echados fuera: %d" % [sim.healed, sim.cast_out], 31, CREAM, BOLD_FONT)
+	_text(box, ("Discípulos: %d" % sim.disciples.size() if sim.healed == 0 else "Sanados: %d" % sim.healed) + "     Demonios echados fuera: %d" % sim.cast_out, 31, CREAM, BOLD_FONT)
+	if Levels.is_last(level_index):
+		if level_index == 2:
+			_verse(box, "Y acabada toda tentación, el diablo se fué de él por un tiempo.", "Lucas 4:13")
+		_text(box, Levels.WORLDS[_world].end, 31, GOLD, BOLD_FONT)
 	if level_index < Levels.ALL.size() - 1:
-		_button(box, "Siguiente nivel", func() -> void: show_intro(level_index + 1), true)
-	else:
-		_verse(box, "Y acabada toda tentación, el diablo se fué de él por un tiempo.", "Lucas 4:13")
-		_text(box, "Mundo 1 completo. Próximo: Galilea.", 31, GOLD, BOLD_FONT)
+		_button(box, "Ir a " + Levels.WORLDS[_world + 1].name if Levels.is_last(level_index) else "Siguiente nivel",
+			func() -> void: show_intro(level_index + 1), true)
 	_button(box, "Inicio", show_title)
 	sound.music("calm")
 
@@ -224,7 +245,14 @@ func _react(e: Dictionary) -> void:
 				World.POWER if is_power else (GOLD if e.good else Color(1.0, 0.45, 0.5)))
 		"heal":
 			sound.play("heal", -2.0)
-			_float("¡Sano y libre!", CREAM)
+			_float(e.name if e.name else "¡Sano y libre!", CREAM)
+		"call":
+			sound.play("heal", -2.0)
+			_float("%s sigue a Jesús" % e.name, GOLD)
+			if sim.disciples.size() == 1:
+				hint("Toca Red: los discípulos echan la red de luz", 5.0)
+		"net":
+			sound.play("net", -2.0)
 		"hurt":
 			sound.play("hurt", -7.0, 0.12)
 			_hurt_flash.color.a = 0.28
@@ -239,7 +267,7 @@ func _react(e: Dictionary) -> void:
 		"orb_hit":
 			sound.play("boom", -4.0)
 		"quiz":
-			sound.play("boss", -4.0)
+			sound.play("boss" if sim._asking.is_empty() else "tap", -4.0)
 			show_quiz()
 		"quiz_ok":
 			sound.play("gate_good")
@@ -264,6 +292,14 @@ func _keyboard(dt: float) -> void:
 	var k := Input.get_axis("ui_left", "ui_right")
 	if k != 0.0:
 		sim.set_target(sim.target_x + k * 9.0 * dt)
+
+
+## Los botones de Godot solo oyen al primer dedo; la red se toca con el segundo, sin soltar a Jesús.
+func _input(e: InputEvent) -> void:
+	if screen == "play" and e is InputEventScreenTouch and e.pressed and _net_button.visible \
+			and _net_button.get_global_rect().grow(16.0).has_point(e.position):
+		sim.cast_net()
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -353,19 +389,38 @@ func _build_hud() -> void:
 	_bar(_boss_bar, Color(0.82, 0.12, 0.16), 24)
 	_boss_box.add_child(_boss_bar)
 
+	_net_button = _button(_hud, "Red", func() -> void:
+		if screen == "play":
+			sim.cast_net(), true)
+	_net_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_net_button.offset_left = -176
+	_net_button.offset_top = -196
+	_net_button.offset_right = -28
+	_net_button.offset_bottom = -76
+	_net_button.add_theme_stylebox_override("normal", _box(GOLD, CREAM, 4, 60, 10))
+	_net_button.add_theme_stylebox_override("disabled", _box(Color(0.12, 0.08, 0.08, 0.75), GOLD.darkened(0.4), 3, 60, 10))
+	_bar(_net_bar, GOLD, 12)
+	_net_bar.max_value = 1.0
+	_net_bar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_net_bar.offset_left = -164
+	_net_bar.offset_top = -62
+	_net_bar.offset_right = -40
+	_net_bar.offset_bottom = -48
+	_hud.add_child(_net_bar)
+
 	_style(_hint, 40, CREAM, BOLD_FONT)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.anchor_left = 0.08
 	_hint.anchor_right = 0.92
-	_hint.anchor_top = 0.83
-	_hint.anchor_bottom = 0.93
+	_hint.anchor_top = 0.72
+	_hint.anchor_bottom = 0.8
 	_hud.add_child(_hint)
 	_bar(_bind_bar, GOLD, 36)
 	_bind_bar.anchor_left = 0.14
 	_bind_bar.anchor_right = 0.86
-	_bind_bar.anchor_top = 0.78
-	_bind_bar.anchor_bottom = 0.78
+	_bind_bar.anchor_top = 0.82
+	_bind_bar.anchor_bottom = 0.82
 	_bind_bar.offset_bottom = 36
 	_bind_bar.max_value = 1.0
 	_hud.add_child(_bind_bar)
@@ -386,6 +441,10 @@ func _refresh_hud(dt: float) -> void:
 		_boss_name.text = sim.level.boss.name
 		_boss_bar.max_value = sim.boss.max
 		_boss_bar.value = sim.boss.hp
+	_net_button.visible = not sim.disciples.is_empty() and sim.state == "run"
+	_net_button.disabled = sim.net < 1.0
+	_net_bar.visible = _net_button.visible and sim.net < 1.0
+	_net_bar.value = sim.net
 	_bind_bar.visible = sim.state == "bind"
 	_bind_bar.value = sim.bind_progress
 	_hurt_flash.color.a = move_toward(_hurt_flash.color.a, 0.0, dt * 0.9)
@@ -481,7 +540,7 @@ func _gap(box: Container, h: float) -> void:
 	box.add_child(c)
 
 
-func _button(box: Container, t: String, action: Callable, main := false) -> Button:
+func _button(box: Control, t: String, action: Callable, main := false) -> Button:
 	var b := Button.new()
 	b.text = t
 	b.custom_minimum_size.y = 92
@@ -510,4 +569,4 @@ func _bar(b: ProgressBar, color: Color, h: float) -> void:
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.step = 0.0
 	b.add_theme_stylebox_override("background", _box(Color(0.08, 0.04, 0.05, 0.75), CREAM.darkened(0.35), 2, 8, 0))
-	b.add_theme_stylebox_override("fill", _box(color, color, 2, 8, 0))
+	b.add_theme_stylebox_override("fill", _box(color, Color(0.08, 0.04, 0.05), 3, 8, 0))
