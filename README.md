@@ -25,3 +25,10 @@ Juego educativo interactivo para niños que recorre las grandes historias de la 
 - Teléfonos Android / iPhone (Chrome)
 
 ## 🎯 Creado por Guillermo
+
+---
+
+## 📱 Nuevo: Camino de Luz (juego para teléfono)
+
+En la carpeta [`telefono/`](telefono/) está el juego 3D para Android, hecho en Godot. Mundo 1: el Desierto.
+Este juego web no cambió.

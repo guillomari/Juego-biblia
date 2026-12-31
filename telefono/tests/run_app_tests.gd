@@ -1,0 +1,105 @@
+extends SceneTree
+## Prueba la app real: dedos, pausa, tentaciones, derrota y costo por cuadro.
+## godot --headless --path telefono -s tests/run_app_tests.gd
+
+const Bot := preload("res://tests/bot.gd")
+
+var main: Node
+var fails := 0
+var n := 0
+
+
+func check(ok: bool, msg: String) -> void:
+	print(("ok    " if ok else "FALLO ") + msg)
+	if not ok:
+		fails += 1
+
+
+func touch(i: int, pos: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = i
+	e.position = pos
+	e.pressed = down
+	main._unhandled_input(e)
+
+
+func drag(i: int, from: Vector2, to: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = i
+	e.position = to
+	e.relative = to - from
+	main._unhandled_input(e)
+
+
+func _initialize() -> void:
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+
+
+func _process(_dt: float) -> bool:
+	n += 1
+	if n < 3:
+		return false
+	main.set_process(false)
+
+	main.show_intro(0)
+	main.start_play()
+	touch(0, Vector2(300, 900), true)
+	drag(0, Vector2(300, 900), Vector2(400, 900))
+	var x: float = main.sim.target_x
+	check(x > 0.8, "arrastrar a la derecha mueve a Jesús")
+	touch(1, Vector2(100, 300), true)
+	check(main.sim.target_x == x, "un segundo dedo no lo hace saltar")
+	drag(1, Vector2(100, 300), Vector2(60, 100))
+	check(main.sim.target_x == x and main.world.zoom > 0.2, "separar dos dedos acerca la cámara")
+	touch(0, Vector2(400, 900), false)
+	drag(0, Vector2(400, 900), Vector2(0, 900))
+	check(main.sim.target_x == x, "un dedo levantado ya no mueve")
+	for k in 40:
+		drag(1, Vector2(60, 100), Vector2(700, 100))
+	check(main.sim.target_x <= Sim.HALF_W, "no sale del camino por mucho que se arrastre")
+
+	main._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(main.screen == "pause", "una llamada pausa el juego")
+	var t: float = main.sim.time
+	main._process(0.05)
+	check(main.sim.time == t, "en pausa no avanza nada")
+	main._close_panel()
+	main.screen = "play"
+
+	main.show_intro(2)
+	main.start_play()
+	var s: Sim = main.sim
+	s.boss = {"x": 0.0, "z": Sim.BOSS_Z, "hp": 100.0, "max": 100.0, "t": 0.0, "orb": 9.0, "add": 9.0, "hit": 0.0, "here": true}
+	s._hit_boss(50.0)
+	main._process(0.016)
+	check(main._panel != null, "aparece la tentación")
+	main._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(s.state == "quiz" and main._panel != null, "una llamada no cierra la tentación")
+	main._answer(1)
+	main._process(0.016)
+	check(s.faith == 75.0 and main._panel != null and main.screen == "play", "respuesta mala deja reintentar")
+	for i in 3:
+		main._answer(2)
+	main._process(0.016)
+	check(main.screen == "panel" and s.state == "lost", "fallar siempre lleva a orar de nuevo")
+
+	main.show_intro(0)
+	main.start_play()
+	main.sim.faith = 0.0
+	main._process(0.016)
+	main._process(0.016)
+	check(main.screen == "panel", "sin fe aparece la pantalla de oración")
+
+	main.show_intro(2)
+	main.start_play()
+	main.sim.angels = 150
+	main.sim._wave(500, 0.0, 3.8, -8.0)
+	main.sim.ehp.fill(1e9) # que no mueran: medimos el peor caso
+	var t0 := Time.get_ticks_usec()
+	for i in 60:
+		main._process(1.0 / 60.0)
+	print("      costo de reglas y animación con 500 demonios y 150 ángeles: %.2f ms por cuadro (quedan %d, estado %s)" % [(Time.get_ticks_usec() - t0) / 60000.0, main.sim.ex.size(), main.sim.state])
+	print("%d fallos" % fails)
+	quit(1 if fails else 0)
+	return true

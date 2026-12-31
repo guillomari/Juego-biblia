@@ -1,0 +1,92 @@
+extends SceneTree
+## Juega solo en la app real y guarda capturas.
+## xvfb-run godot --path telefono --fixed-fps 30 -s tests/shots.gd -- <nivel 0-2> <carpeta>
+## Con --write-movie y un tercer argumento "video" graba la partida completa.
+
+const Bot := preload("res://tests/bot.gd")
+
+var main: Node
+var out := ""
+var lvl := 0
+var n := 0
+var end_at := -1
+var shots := {}
+var pending := ""
+var wait := 0
+var video := false
+
+
+func _initialize() -> void:
+	var a := OS.get_cmdline_user_args()
+	lvl = int(a[0])
+	out = a[1]
+	video = a.size() > 2
+	RenderingServer.render_loop_enabled = video
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+
+
+func snap(id: String) -> void:
+	if not shots.has(id) and pending == "":
+		shots[id] = true
+		pending = id
+		wait = 4
+		RenderingServer.render_loop_enabled = true
+
+
+## Solo dibuja alrededor de cada captura (exige --fixed-fps): sin GPU, dibujar todo tarda minutos.
+func _flush() -> void:
+	if pending != "":
+		wait -= 1
+		if wait <= 0:
+			root.get_texture().get_image().save_png("%s/n%d_%s.png" % [out, lvl + 1, pending])
+			pending = ""
+			RenderingServer.render_loop_enabled = video
+
+
+func _process(_dt: float) -> bool:
+	n += 1
+	_flush()
+	var s: Sim = main.sim
+	if n == 24 and lvl == 0:
+		snap("00_titulo")
+	elif n == 32:
+		main.show_intro(lvl)
+	elif n == 48:
+		snap("01_intro")
+	elif n == 55:
+		main.start_play()
+	if n < 60:
+		return false
+	var cine: String = main.world._cine.get("k", "")
+	if main.screen == "play":
+		if s.state == "quiz":
+			if main._panel and main._panel.modulate.a > 0.95:
+				if shots.has("w_tentacion%d" % s.quiz_index) and pending == "":
+					main._answer(s.quiz_index)
+				else:
+					snap("w_tentacion%d" % s.quiz_index)
+		elif s.state != "bind" or n % 3 == 0:
+			Bot.act(s)
+		for t in [5, 11, 18, 24, 34, 44]:
+			if s.time > t and s.state == "run" and s.boss.is_empty() and cine == "":
+				snap("t%02d" % t)
+		if cine == "heal" and main.world._cine.t > 1.0:
+			snap("heal%d" % s.healed)
+		if cine == "boss" and main.world._cine.t > 1.8:
+			snap("u_jefe")
+		if cine == "" and not s.orbs.is_empty() and s.orbs[0].t > 0.5:
+			snap("v_orbe")
+		if s.state == "bind" and s.bind_progress > 0.55:
+			snap("x_atar")
+	elif main.screen == "panel" and end_at < 0:
+		end_at = n + 60
+	if n == end_at - 8:
+		snap("y_" + s.state)
+	if n == end_at:
+		print("nivel %d: %s, %d capturas" % [lvl + 1, s.state, shots.size()])
+		quit(0 if s.state == "won" else 1)
+	if n > 6000:
+		print("no terminó")
+		quit(1)
+	return false

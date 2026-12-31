@@ -1,0 +1,287 @@
+class_name MeshFactory
+extends RefCounted
+## Construye los personajes por código. Miran hacia -Z, con los pies en y=0.
+## UV.x dice al shader qué parte es, para animarla.
+
+const STATIC := 0.0
+const LEG_L := 1.0
+const LEG_R := 2.0
+const ARM_L := 3.0
+const ARM_R := 4.0
+const WING := 5.0
+const GLOW := 6.0
+const CLOTH := 7.0
+
+const SKIN := Color(0.72, 0.49, 0.34)
+const HAIR := Color(0.2, 0.115, 0.065)
+
+var _v := PackedVector3Array()
+var _n := PackedVector3Array()
+var _c := PackedColorArray()
+var _uv := PackedVector2Array()
+var _i := PackedInt32Array()
+
+
+func build() -> ArrayMesh:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = _v
+	a[Mesh.ARRAY_NORMAL] = _n
+	a[Mesh.ARRAY_COLOR] = _c
+	a[Mesh.ARRAY_TEX_UV] = _uv
+	a[Mesh.ARRAY_INDEX] = _i
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
+
+
+## Superficie cerrada alrededor de un eje. point(fila, ángulo) da la posición; centers, el eje de cada fila.
+func _patch(centers: Array, cols: int, point: Callable, shade: Callable, flag: float) -> void:
+	var base := _v.size()
+	var rows := centers.size()
+	var acc := PackedVector3Array()
+	acc.resize(rows * cols)
+	for r in rows:
+		for c in cols:
+			var ang := TAU * c / cols
+			_v.append(point.call(r, ang))
+			_c.append(shade.call(r, ang))
+			_uv.append(Vector2(flag, 0.0))
+	for r in rows - 1:
+		for c in cols:
+			var a := r * cols + c
+			var b := r * cols + (c + 1) % cols
+			var d := a + cols
+			var e := b + cols
+			for t in [[a, b, d], [b, e, d]]:
+				var pa := _v[base + t[0]]
+				var fn := (_v[base + t[1]] - pa).cross(_v[base + t[2]] - pa)
+				var out: Vector3 = (_v[base + t[0]] + _v[base + t[1]] + _v[base + t[2]]) / 3.0 - (centers[r] + centers[r + 1]) * 0.5
+				if fn.dot(out) < 0.0: # Godot: el frente va en sentido horario
+					fn = -fn
+					_i.append_array([base + t[0], base + t[1], base + t[2]])
+				else:
+					_i.append_array([base + t[0], base + t[2], base + t[1]])
+				for k in t:
+					acc[k] += fn
+	for k in rows * cols:
+		_n.append(acc[k].normalized() if acc[k].length_squared() > 1e-14 else Vector3.UP)
+
+
+func ball(center: Vector3, size: Vector3, color: Color, flag := STATIC, rows := 7, cols := 10) -> MeshFactory:
+	var cs := []
+	for r in rows:
+		cs.append(center)
+	_patch(cs, cols, func(r: int, a: float) -> Vector3:
+		var p := PI * r / (rows - 1)
+		return center + Vector3(sin(p) * cos(a) * size.x, cos(p) * size.y, sin(p) * sin(a) * size.z),
+		func(r: int, _a: float) -> Color: return color.darkened(0.22 * r / (rows - 1.0)), flag)
+	return self
+
+
+func tube(path: Array, radii: Array, color: Color, flag := STATIC, cols := 8, tip := Color(-1, 0, 0)) -> MeshFactory:
+	var frames := []
+	for r in path.size():
+		var dir: Vector3 = (path[mini(r + 1, path.size() - 1)] - path[maxi(r - 1, 0)]).normalized()
+		var side := dir.cross(Vector3.RIGHT if absf(dir.x) < 0.8 else Vector3.UP).normalized()
+		frames.append([side, dir.cross(side)])
+	_patch(path, cols, func(r: int, a: float) -> Vector3:
+		return path[r] + (frames[r][0] * cos(a) + frames[r][1] * sin(a)) * radii[r],
+		func(r: int, _a: float) -> Color: return color if tip.r < 0.0 else color.lerp(tip, r / (path.size() - 1.0)), flag)
+	return self
+
+
+## Túnica con pliegues. profile: [altura, radio] de arriba hacia abajo.
+func robe(profile: Array, color: Color, folds := 9, depth := 0.09, cols := 40, flat := 0.78, flag := CLOTH, x := 0.0) -> MeshFactory:
+	var cs := []
+	for p in profile:
+		cs.append(Vector3(x, p[0], 0))
+	var last := profile.size() - 1.0
+	_patch(cs, cols, func(r: int, a: float) -> Vector3:
+		var k := pow(r / last, 1.3)
+		var w := cos(a * folds + sin(a * 2.0) * 1.3) * 0.7 + cos(a * (folds * 2 + 1)) * 0.3
+		var rad: float = profile[r][1] * (1.0 + w * depth * k * 2.0)
+		return Vector3(x + cos(a) * rad, profile[r][0], sin(a) * rad * flat),
+		func(r: int, a: float) -> Color:
+			var k := r / last
+			var w := cos(a * folds + sin(a * 2.0) * 1.3) * 0.5 + 0.5
+			return color.darkened((1.0 - w) * 0.38 * k + 0.1 * k), flag)
+	return self
+
+
+func feathers(side: float, root: Vector3, span: float, color: Color, tip: Color, count := 7, ragged := 0.0) -> MeshFactory:
+	for i in count:
+		var f := i / (count - 1.0)
+		var ang := lerpf(1.15, -0.75, f)
+		var length := span * (0.72 + 0.32 * sin(f * PI * 0.85 + 0.35)) * (1.0 - ragged * (0.45 if i % 2 else 0.0))
+		var start := root + Vector3(side * 0.1, 0.12 - f * 0.22, 0.02 * i)
+		var dir := Vector3(side * cos(ang), sin(ang), 0.24)
+		var mid := start + dir * length * 0.55 + Vector3(0, 0.07 * span, 0)
+		var end := start + dir * length - Vector3(0, 0.07 * span, 0)
+		tube([start, mid, end], [0.05 * span, 0.105 * span, 0.0], color, WING, 5, tip)
+	return self
+
+
+func _head(y: float, s: float, skin: Color, hair: Color, beard: bool, cols: int) -> void:
+	tube([Vector3(0, y - 0.3 * s, 0), Vector3(0, y - 0.1 * s, 0)], [0.09 * s, 0.085 * s], skin, STATIC, 8)
+	ball(Vector3(0, y, 0), Vector3(0.165, 0.215, 0.185) * s, skin, STATIC, 9, cols)
+	# cabello: casquete hacia atrás y caída sobre los hombros
+	ball(Vector3(0, y + 0.055 * s, 0.045 * s), Vector3(0.198, 0.205, 0.2) * s, hair, STATIC, 9, cols)
+	if beard:
+		tube([Vector3(0, y + 0.08 * s, 0.1 * s), Vector3(0, y - 0.12 * s, 0.125 * s), Vector3(0, y - 0.36 * s, 0.13 * s), Vector3(0, y - 0.47 * s, 0.12 * s)],
+			[0.17 * s, 0.175 * s, 0.14 * s, 0.0], hair, STATIC, 10)
+		for sx in [-1.0, 1.0]:
+			tube([Vector3(sx * 0.15 * s, y + 0.1 * s, 0), Vector3(sx * 0.182 * s, y - 0.1 * s, 0.0), Vector3(sx * 0.17 * s, y - 0.33 * s, -0.02 * s), Vector3(sx * 0.13 * s, y - 0.42 * s, -0.03 * s)],
+				[0.05 * s, 0.066 * s, 0.06 * s, 0.0], hair, STATIC, 8)
+		ball(Vector3(0, y - 0.145 * s, -0.085 * s), Vector3(0.12, 0.115, 0.115) * s, hair, STATIC, 7, 10)
+		tube([Vector3(-0.075 * s, y - 0.095 * s, -0.168 * s), Vector3(0, y - 0.068 * s, -0.192 * s), Vector3(0.075 * s, y - 0.095 * s, -0.168 * s)],
+			[0.008 * s, 0.022 * s, 0.008 * s], hair, STATIC, 6)
+		ball(Vector3(0, y - 0.107 * s, -0.19 * s), Vector3(0.034, 0.011, 0.012) * s, Color(0.55, 0.27, 0.22), STATIC, 5, 8)
+	# nariz, ojos y cejas
+	tube([Vector3(0, y + 0.05 * s, -0.172 * s), Vector3(0, y - 0.035 * s, -0.212 * s), Vector3(0, y - 0.052 * s, -0.18 * s)],
+		[0.013 * s, 0.026 * s, 0.01 * s], skin.lightened(0.05), STATIC, 6)
+	for sx in [-1.0, 1.0]:
+		ball(Vector3(sx * 0.067 * s, y + 0.028 * s, -0.163 * s), Vector3(0.03, 0.017, 0.015) * s, Color(0.95, 0.93, 0.9), STATIC, 5, 8)
+		ball(Vector3(sx * 0.066 * s, y + 0.027 * s, -0.174 * s), Vector3(0.0145, 0.0155, 0.008) * s, Color(0.17, 0.09, 0.05), STATIC, 5, 8)
+		tube([Vector3(sx * 0.03 * s, y + 0.062 * s, -0.182 * s), Vector3(sx * 0.07 * s, y + 0.072 * s, -0.176 * s), Vector3(sx * 0.112 * s, y + 0.055 * s, -0.148 * s)],
+			[0.007 * s, 0.011 * s, 0.004 * s], hair, STATIC, 5)
+
+
+func _arm(side: float, y: float, s: float, sleeve: Color, skin: Color, flag: float) -> void:
+	var x := side * 0.25 * s
+	tube([Vector3(side * 0.14 * s, y + 0.04 * s, 0), Vector3(x, y - 0.02 * s, 0), Vector3(x + side * 0.05 * s, y - 0.28 * s, -0.02 * s), Vector3(x + side * 0.055 * s, y - 0.5 * s, -0.05 * s)],
+		[0.06 * s, 0.098 * s, 0.092 * s, 0.135 * s], sleeve, flag, 10, sleeve.darkened(0.12))
+	tube([Vector3(x + side * 0.05 * s, y - 0.4 * s, -0.04 * s), Vector3(x + side * 0.055 * s, y - 0.62 * s, -0.06 * s)], [0.045 * s, 0.036 * s], skin, flag, 7)
+	ball(Vector3(x + side * 0.055 * s, y - 0.67 * s, -0.065 * s), Vector3(0.052, 0.085, 0.036) * s, skin, flag, 6, 8)
+
+
+static func jesus() -> ArrayMesh:
+	var f := MeshFactory.new()
+	var white := Color(0.94, 0.9, 0.82)
+	var red := Color(0.62, 0.1, 0.09)
+	f.robe([[1.5, 0.07], [1.46, 0.17], [1.38, 0.255], [1.2, 0.25], [0.98, 0.215], [0.7, 0.265], [0.4, 0.32], [0.06, 0.385]], white, 9, 0.085, 48)
+	# cinturón
+	f.tube([Vector3(0, 1.03, 0), Vector3(0, 0.955, 0)], [0.232, 0.232], Color(0.4, 0.24, 0.12), STATIC, 18)
+	# manto rojo cruzado del hombro a la cadera
+	var loop := []
+	var rad := []
+	for i in 19:
+		var a := TAU * i / 18.0
+		loop.append(Vector3(cos(a) * 0.262, 1.2 + cos(a) * 0.235, sin(a) * 0.212))
+		rad.append(0.068 + 0.012 * sin(i * 2.1))
+	f.tube(loop, rad, red, STATIC, 8)
+	f.tube([Vector3(0.2, 1.43, 0.1), Vector3(0.2, 1.15, 0.21), Vector3(0.19, 0.75, 0.25), Vector3(0.2, 0.3, 0.33)], [0.09, 0.12, 0.125, 0.15], red, CLOTH, 9, red.darkened(0.3))
+	f._arm(-1.0, 1.4, 1.0, white, SKIN, ARM_L)
+	f._arm(1.0, 1.4, 1.0, white, SKIN, ARM_R)
+	f._head(1.74, 1.0, SKIN, HAIR, true, 16)
+	for sx in [-0.12, 0.12]:
+		f.ball(Vector3(sx, 0.05, -0.18), Vector3(0.065, 0.05, 0.13), SKIN.darkened(0.12), LEG_L if sx < 0 else LEG_R, 5, 8)
+	return f.build()
+
+
+static func person(cloth: Color, wrap: Color) -> ArrayMesh:
+	var f := MeshFactory.new()
+	f.robe([[1.44, 0.07], [1.36, 0.23], [1.0, 0.2], [0.5, 0.28], [0.06, 0.33]], cloth, 7, 0.08, 22)
+	f.tube([Vector3(0, 1.03, 0), Vector3(0, 0.96, 0)], [0.215, 0.215], wrap, STATIC, 10)
+	f._arm(-1.0, 1.36, 0.95, cloth, SKIN, ARM_L)
+	f._arm(1.0, 1.36, 0.95, cloth, SKIN, ARM_R)
+	f._head(1.66, 0.96, SKIN, wrap, false, 10)
+	f.tube([Vector3(0, 1.75, 0.1), Vector3(0, 1.45, 0.14), Vector3(0, 1.15, 0.17)], [0.17, 0.2, 0.1], wrap, STATIC, 9)
+	return f.build()
+
+
+static func angel() -> ArrayMesh:
+	var f := MeshFactory.new()
+	var robe_c := Color(0.86, 0.92, 1.0)
+	f.robe([[1.36, 0.05], [1.28, 0.2], [0.95, 0.17], [0.5, 0.26], [0.1, 0.36]], robe_c, 5, 0.09, 12)
+	f.tube([Vector3(0, 0.99, 0), Vector3(0, 0.92, 0)], [0.185, 0.185], Color(0.95, 0.72, 0.25), STATIC, 7)
+	f.ball(Vector3(0, 1.53, 0), Vector3(0.14, 0.17, 0.15), SKIN.lightened(0.15), STATIC, 5, 7)
+	f.ball(Vector3(0, 1.575, 0.035), Vector3(0.165, 0.165, 0.165), Color(0.78, 0.55, 0.24), STATIC, 5, 7)
+	for s in [-1.0, 1.0]:
+		f.tube([Vector3(s * 0.17, 1.25, 0), Vector3(s * 0.25, 1.02, -0.12), Vector3(s * 0.1, 1.08, -0.32)], [0.07, 0.085, 0.03], robe_c, STATIC, 5)
+		f.feathers(s, Vector3(0, 1.2, 0.14), 0.86, Color(1.0, 0.99, 0.95), Color(0.72, 0.84, 1.0), 5)
+	var ring := []
+	var rr := []
+	for i in 11:
+		ring.append(Vector3(cos(TAU * i / 10.0) * 0.16, 1.82, sin(TAU * i / 10.0) * 0.16))
+		rr.append(0.02)
+	f.tube(ring, rr, Color(1.0, 0.85, 0.4), GLOW, 4)
+	return f.build()
+
+
+static func demon() -> ArrayMesh:
+	var f := MeshFactory.new()
+	var body := Color(0.46, 0.06, 0.07)
+	var dark := Color(0.16, 0.03, 0.05)
+	f.ball(Vector3(0, 0.58, 0.02), Vector3(0.23, 0.29, 0.19), body, STATIC, 5, 7)
+	f.ball(Vector3(0, 0.95, -0.06), Vector3(0.2, 0.18, 0.19), body.lightened(0.07), STATIC, 5, 7)
+	for s in [-1.0, 1.0]:
+		f.tube([Vector3(s * 0.11, 1.05, -0.04), Vector3(s * 0.23, 1.22, -0.02), Vector3(s * 0.19, 1.4, -0.1)], [0.06, 0.042, 0.0], Color(0.12, 0.1, 0.1), STATIC, 4, Color(0.75, 0.66, 0.5))
+		f.ball(Vector3(s * 0.08, 0.98, -0.235), Vector3(0.048, 0.028, 0.02), Color(1.0, 0.78, 0.15), GLOW, 3, 5)
+		f.tube([Vector3(s * 0.2, 0.74, 0), Vector3(s * 0.34, 0.56, -0.1), Vector3(s * 0.28, 0.44, -0.28)], [0.075, 0.06, 0.03], body, ARM_L if s < 0 else ARM_R, 4, dark)
+		f.tube([Vector3(s * 0.11, 0.4, 0), Vector3(s * 0.13, 0.2, -0.05), Vector3(s * 0.12, 0.0, -0.03)], [0.1, 0.07, 0.055], body, LEG_L if s < 0 else LEG_R, 4, dark)
+	f.tube([Vector3(0, 0.42, 0.15), Vector3(0.06, 0.3, 0.4), Vector3(0, 0.45, 0.56)], [0.06, 0.035, 0.0], dark, STATIC, 4)
+	return f.build()
+
+
+static func boss(kind: int) -> ArrayMesh:
+	var f := MeshFactory.new()
+	var cloth: Color = [Color(0.2, 0.12, 0.3), Color(0.36, 0.06, 0.05), Color(0.09, 0.06, 0.1)][kind]
+	var skin: Color = [Color(0.36, 0.33, 0.45), Color(0.45, 0.09, 0.07), Color(0.42, 0.36, 0.38)][kind]
+	var eye: Color = [Color(0.6, 0.9, 1.0), Color(1.0, 0.72, 0.1), Color(1.0, 0.12, 0.05)][kind]
+	var metal: Color = [Color(0.28, 0.27, 0.36), Color(0.5, 0.33, 0.12), Color(0.45, 0.36, 0.2)][kind]
+	f.robe([[1.5, 0.1], [1.42, 0.33], [1.15, 0.32], [0.95, 0.24], [0.6, 0.32], [0.3, 0.4], [0.02, 0.5]], cloth, 11, 0.17, 44)
+	f.robe([[1.47, 0.2], [1.42, 0.35], [1.2, 0.375], [0.98, 0.29], [0.94, 0.2]], metal, 4, 0.02, 22, 0.84, STATIC)
+	if kind == 0: # capucha
+		f.ball(Vector3(0, 1.83, 0.09), Vector3(0.27, 0.3, 0.25), cloth.darkened(0.2), STATIC, 8, 14)
+	f._head(1.76, 1.1, skin, skin.darkened(0.35), false, 14)
+	for s in [-1.0, 1.0]:
+		f.ball(Vector3(s * 0.36, 1.42, 0), Vector3(0.17, 0.14, 0.17), metal, STATIC, 6, 10)
+		f.tube([Vector3(s * 0.38, 1.5, 0), Vector3(s * 0.52, 1.72, 0.02)], [0.06, 0.0], metal.lightened(0.2), STATIC, 6)
+		f.tube([Vector3(s * 0.34, 1.4, 0), Vector3(s * 0.52, 1.1, -0.06), Vector3(s * 0.5, 0.82, -0.26)], [0.1, 0.1, 0.075], skin, ARM_L if s < 0 else ARM_R, 9)
+		for k in 3:
+			f.tube([Vector3(s * (0.46 + k * 0.04), 0.84, -0.26), Vector3(s * (0.44 + k * 0.05), 0.7, -0.34), Vector3(s * (0.43 + k * 0.05), 0.6, -0.31)], [0.032, 0.022, 0.0], Color(0.08, 0.06, 0.06), ARM_L if s < 0 else ARM_R, 5)
+		f.ball(Vector3(s * 0.075, 1.79, -0.192), Vector3(0.046, 0.024, 0.022), eye, GLOW, 5, 8)
+		var h: Array = [[0.3, 0.1], [0.42, 0.3], [0.36, 0.42]][kind]
+		f.tube([Vector3(s * 0.12, 1.9, -0.02), Vector3(s * h[0], 2.02, 0.0), Vector3(s * (h[0] + 0.03), 2.12 + h[1] * 0.5, -0.06), Vector3(s * h[0] * 0.78, 2.1 + h[1], -0.16)], [0.07, 0.062, 0.04, 0.0], Color(0.1, 0.08, 0.08), STATIC, 8, Color(0.62, 0.5, 0.36))
+		if kind > 0:
+			f.feathers(s, Vector3(0, 1.4, 0.2), 1.75, Color(0.12, 0.07, 0.1) if kind == 2 else Color(0.32, 0.05, 0.05), Color(0.03, 0.02, 0.03), 8, 1.0)
+	if kind == 2: # corona rota del ángel caído
+		for i in 9:
+			if i in [2, 3]:
+				continue
+			var a := TAU * i / 9.0
+			f.tube([Vector3(cos(a) * 0.19, 1.92, sin(a) * 0.2), Vector3(cos(a) * 0.22, 2.12, sin(a) * 0.23)], [0.035, 0.0], Color(0.75, 0.55, 0.2), STATIC, 5)
+	return f.build()
+
+
+static func rock(rng_seed: int) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = rng_seed
+	noise.frequency = 0.9
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var rows := 8
+	var cols := 11
+	var at := func(r: int, c: int) -> Vector3:
+		var p := PI * r / rows
+		var a := TAU * (c % cols) / cols
+		var d := Vector3(sin(p) * cos(a), cos(p), sin(p) * sin(a))
+		var k := 1.0 + noise.get_noise_3dv(d * 1.4) * 0.75
+		var v := d * k
+		v.y = lerpf(v.y, snappedf(v.y, 0.28), 0.7) # estratos
+		return v
+	for r in rows:
+		for c in cols:
+			var a: Vector3 = at.call(r, c)
+			var b: Vector3 = at.call(r, c + 1)
+			var d: Vector3 = at.call(r + 1, c)
+			var e: Vector3 = at.call(r + 1, c + 1)
+			for t in [[a, b, d], [b, e, d]]:
+				var band := 0.82 + 0.18 * sin(t[0].y * 11.0)
+				for v in t:
+					st.set_color(Color(band, band * 0.96, band * 0.92))
+					st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
