@@ -96,7 +96,11 @@ func _process(_dt: float) -> bool:
 	check(s.healed == 1 and main._panel == null and s.state == "run", "la palabra lo sana y sigue el juego")
 	s.net = 1.0
 	main._process(0.016)
-	check(main._net_button.visible and not main._net_button.disabled, "botón Red listo")
+	check(main._net_button.disabled, "durante la escena de sanidad los poderes esperan")
+	for i in 60:
+		main.world.update(0.05, true)
+	main._process(0.016)
+	check(main.world._cine.is_empty() and main._net_button.visible and not main._net_button.disabled, "botón Red listo")
 	main._net_button.pressed.emit()
 	check(s.net == 0.0, "el botón echa la red")
 	s.net = 1.0

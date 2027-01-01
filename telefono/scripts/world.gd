@@ -68,6 +68,13 @@ var _slash_nodes: Array[MeshInstance3D] = []
 var _mats: Array[Node3D] = [] ## esterilla y luz de cada enfermo
 var _ring_nodes: Array[MeshInstance3D] = []
 var _pray_glow: MeshInstance3D
+var _lift := 0.0 ## brazos en alto de quienes siguen a Jesús
+var _giant_marks: Array[MeshInstance3D] = []
+var _beam: MeshInstance3D
+var _beam_t := 1.0
+var _coins: MultiMesh
+var _lions: Array[MeshInstance3D] = []
+var _dome: MeshInstance3D
 var _fight := 0.0 ## 0 camino, 1 pelea con el jefe
 var _shield_t := 1.0
 var _bubble: MeshInstance3D
@@ -161,6 +168,40 @@ func _ready() -> void:
 		g.visible = false
 		add_child(g)
 		_giants.append(g)
+		var disc := MeshInstance3D.new() # dónde caerá la maza
+		var dm := CylinderMesh.new()
+		dm.top_radius = Sim.GIANT_REACH
+		dm.bottom_radius = Sim.GIANT_REACH
+		dm.height = 0.02
+		disc.mesh = dm
+		disc.material_override = _flat(Color(1.0, 0.1, 0.1, 0.4))
+		disc.material_override.no_depth_test = true
+		disc.material_override.render_priority = 5
+		disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		disc.visible = false
+		add_child(disc)
+		_giant_marks.append(disc)
+	_beam = MeshInstance3D.new()
+	var bc := CylinderMesh.new()
+	bc.top_radius = 1.0
+	bc.bottom_radius = 1.0
+	bc.height = 40.0
+	_beam.mesh = bc
+	_beam.material_override = _flat(Color(1.0, 0.85, 0.45, 0.6))
+	_beam.material_override.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam.visible = false
+	add_child(_beam)
+	_dome = MeshInstance3D.new()
+	var ds := SphereMesh.new()
+	ds.radius = 1.0
+	ds.height = 2.0
+	_dome.mesh = ds
+	_dome.material_override = _flat(Color(1.0, 0.82, 0.4, 0.16))
+	_dome.material_override.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_dome.visible = false
+	add_child(_dome)
 	_pray_glow = _glow_quad(6.0, Color(1.0, 0.85, 0.5, 0.0))
 	_pray_glow.position = Vector3(0, 1.4, 0.4)
 	_jesus.add_child(_pray_glow)
@@ -259,6 +300,34 @@ func _ready() -> void:
 	for c in [[Color(0.3, 0.42, 0.55), Color(0.74, 0.62, 0.42), Color(0.46, 0.42, 0.38), true], [Color(0.56, 0.42, 0.24), Color(0.36, 0.22, 0.14), Color(0.32, 0.18, 0.09), true],
 			[Color(0.36, 0.44, 0.28), Color(0.7, 0.6, 0.45), Color(0.12, 0.08, 0.06), true], [Color(0.72, 0.6, 0.4), Color(0.2, 0.36, 0.5), Color(0.38, 0.22, 0.1), false]]:
 		_people.append(_multi(MeshFactory.person(c[0], c[1], c[2], c[3]), _crowd_mat(1.36, 0.5), 8))
+	# profetas: Elías con manto de pelo y cinto de cuero; Daniel con ropa de la corte
+	_people.append(_multi(MeshFactory.person(Color(0.4, 0.27, 0.15), Color(0.62, 0.42, 0.2), Color(0.7, 0.68, 0.64), true), _crowd_mat(1.36, 0.5), 8))
+	_people.append(_multi(MeshFactory.person(Color(0.38, 0.2, 0.5), Color(0.95, 0.76, 0.3), Color(0.16, 0.1, 0.07), true), _crowd_mat(1.36, 0.5), 8))
+	var coin := CylinderMesh.new()
+	coin.top_radius = 0.42
+	coin.bottom_radius = 0.42
+	coin.height = 0.12
+	coin.radial_segments = 20
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(1.0, 0.78, 0.25)
+	cm.metallic = 0.3
+	cm.roughness = 0.35
+	cm.emission_enabled = true
+	cm.emission = Color(0.75, 0.45, 0.08)
+	_coins = _multi(coin, cm, 48)
+	for i in 2:
+		var li := MeshInstance3D.new()
+		li.mesh = MeshFactory.lion()
+		var lm := _crowd_mat(1.3, 0.8)
+		lm.set_shader_parameter("rim", Color(1.0, 0.7, 0.25, 0.8))
+		lm.set_shader_parameter("flash", Color(1.0, 0.5, 0.05, 0.25))
+		lm.set_shader_parameter("pace", 17.0)
+		lm.set_shader_parameter("stride", 0.5)
+		li.material_override = lm
+		li.scale = Vector3.ONE * 1.5
+		li.visible = false
+		add_child(li)
+		_lions.append(li)
 	for i in 4:
 		var l := Label3D.new()
 		l.font = _label_font
@@ -331,6 +400,8 @@ func start(s: Sim) -> void:
 		c.visible = false
 	_shield_t = 1.0
 	_fight = 0.0
+	_lift = 0.0
+	_beam_t = 1.0
 	for n in _gate_nodes + _orb_nodes + _pickup_nodes:
 		n.queue_free()
 	_gate_nodes.clear()
@@ -364,6 +435,7 @@ func update(dt: float, moving: bool) -> void:
 	_update_pickups()
 	_update_slashes()
 	_update_rings()
+	_update_gifts()
 	_update_puffs(dt)
 	_update_camera(dt)
 
@@ -404,6 +476,47 @@ func on_event(e: Dictionary) -> void:
 			_shake = 0.7 if e.hit else 0.4
 			for i in 18:
 				_puff(Vector3(e.x + randf_range(-1.6, 1.6), 0.2, 0.2), Color(0.85, 0.6, 0.4), randf_range(0.6, 1.4), randf_range(0.3, 0.8), Vector3(randf_range(-4, 4), randf_range(0.5, 3), randf_range(-2, 2)))
+		"prophet":
+			for i in 40:
+				_puff(Vector3(e.x, 0.2, e.z), Color(1.0, 0.85, 0.5), randf_range(0.3, 0.9), randf_range(0.8, 1.8), Vector3(randf_range(-1.4, 1.4), randf_range(1.0, 4.0), randf_range(-1.4, 1.4)))
+			_followers.append({"p": Vector3(e.x, 0, e.z), "kind": 7 if e.who == "elias" else 8})
+			_cine = {"k": "heal", "t": 0.0, "d": 1.9, "p": Vector3(e.x, 0, e.z)}
+		"coin":
+			for i in 5:
+				_puff(Vector3(sim.player_x + randf_range(-0.5, 0.5), 1.0, -0.4), Color(1.0, 0.85, 0.35), randf_range(0.2, 0.5), 0.5, Vector3(randf_range(-1, 1), randf_range(1.5, 3.5), 0))
+		"fire":
+			for i in 70: # llueve fuego
+				_puff(Vector3(e.x + randf_range(-2.6, 2.6), randf_range(4.0, 13.0), e.z + randf_range(-2.0, 2.0)), Color(1.0, randf_range(0.3, 0.7), 0.1), randf_range(1.0, 2.4), randf_range(0.8, 1.1), Vector3(0, -15.0, 0))
+		"burn":
+			_shake = 0.6
+			_beam_t = 0.0
+			_beam.material_override.albedo_color = Color(1.0, 0.5, 0.1, 0.7)
+			_beam.material_override.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			_beam.position = Vector3(e.x, 18.0, e.z)
+			for i in 60:
+				var a := randf() * TAU
+				_puff(Vector3(e.x + cos(a) * randf() * 3.0, 0.3, e.z + sin(a) * randf() * 3.0), Color(1.0, randf_range(0.3, 0.75), 0.1), randf_range(0.8, 2.4), randf_range(0.5, 1.3), Vector3(cos(a) * 2.5, randf_range(1.5, 6.0), sin(a) * 2.5))
+		"lions":
+			_shake = 0.3
+		"fast":
+			_shake = 0.6
+			for i in 110: # estalla un anillo de luz
+				var a := TAU * i / 110.0
+				_puff(Vector3(e.x, 0.8, 0), Color(1.0, 0.9, 0.55) if i % 2 else Color(0.75, 0.9, 1.0), randf_range(1.0, 2.6), randf_range(0.9, 1.5), Vector3(cos(a) * 11.0, randf_range(0.0, 2.5), sin(a) * 16.0))
+		"word":
+			_cine = {"k": "word", "t": 0.0, "d": 1.8}
+			for i in 30:
+				var a := randf() * TAU
+				_puff(Vector3(sim.player_x + cos(a) * 1.4, randf_range(0.1, 2.4), sin(a) * 1.4), Color(1.0, 0.88, 0.55), randf_range(0.2, 0.7), randf_range(0.8, 1.8), Vector3(0, randf_range(0.6, 2.2), 0))
+		"word_fx":
+			_shake = 0.4
+			if e.power == "beam":
+				_beam_t = 0.0
+				_beam.material_override.albedo_color = Color(1.0, 0.85, 0.45, 0.6)
+				_beam.material_override.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+				_beam.position = Vector3(e.x, 18.0, e.z)
+			for i in 70: # ola de luz por todo el camino
+				_puff(Vector3(randf_range(-4.6, 4.6), randf_range(0.2, 2.0), randf_range(-22.0, 0.0)), Color(1.0, 0.88, 0.5), randf_range(0.6, 1.9), randf_range(0.5, 1.3), Vector3(0, randf_range(0.5, 2.5), -4.0))
 		"pray", "prayed":
 			for i in 24:
 				var a := randf() * TAU
@@ -487,6 +600,14 @@ func _glow_mat() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/glow.gdshader")
 	m.set_shader_parameter("tex", _radial())
+	return m
+
+
+func _flat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = c
 	return m
 
 
@@ -693,7 +814,7 @@ func _update_jesus(dt: float, walking: bool) -> void:
 		arm = 2.3
 	elif sim.state == "won" and boss_gone():
 		arm = 2.4
-	elif sim.praying > 0.0 or sim.stun > 0.0:
+	elif sim.praying > 0.0 or sim.stun > 0.0 or _cine.get("k") == "word":
 		arm = 2.5
 	elif sim.state == "bind":
 		arm = 1.7
@@ -706,6 +827,13 @@ func _update_jesus(dt: float, walking: bool) -> void:
 	if _cine.get("k") == "heal" or not sim._asking.is_empty():
 		_armor["espada"].visible = false # nunca apunta a una persona
 	_shield_t += dt * 1.8
+	_beam_t += dt / 1.3
+	_beam.visible = _beam_t < 1.0
+	_beam.scale = Vector3(1, 1, 1) * lerpf(3.2, 1.2, clampf(_beam_t, 0.0, 1.0))
+	_beam.material_override.albedo_color.a = 0.6 * (1.0 - _beam_t)
+	_dome.visible = sim.guard > 0.0 and _cine.is_empty() and sim.state == "run"
+	_dome.position = Vector3(sim.player_x, 0.4, 0.5)
+	_dome.scale = Vector3.ONE * (sim.radius() * 1.15 + 1.1 + sin(_clock * 5.0) * 0.06)
 	_bubble.visible = _shield_t < 1.0
 	_bubble.material_override.albedo_color.a = 1.0 - _shield_t
 	_bubble.scale = Vector3.ONE * lerpf(0.5, 1.2, _shield_t)
@@ -720,7 +848,7 @@ func _update_crowds(dt: float) -> void:
 	for k in _people.size():
 		_people[k] = _swap(_people[k])
 	var blob := 0
-	var n := 0 if _cine.get("k") in ["armor", "giant"] else sim.ex.size() # nada delante en los acercamientos
+	var n := 0 if _cine.get("k") in ["armor", "giant", "word"] else sim.ex.size() # nada delante en los acercamientos
 	_demons.visible_instance_count = n
 	var flip := Basis(Vector3.UP, PI)
 	for i in n:
@@ -737,7 +865,7 @@ func _update_crowds(dt: float) -> void:
 	if _angel_pos.size() > sim.angels:
 		_angel_pos.resize(sim.angels)
 	var spread := sim.radius()
-	var back := 3.2 if _cine.get("k") in ["heal", "armor"] or not sim._asking.is_empty() or (sim.state == "won" and boss_gone()) else 0.0 # despejar la vista de Jesús
+	var back := 3.2 if _cine.get("k") in ["heal", "armor", "word"] or not sim._asking.is_empty() or (sim.state == "won" and boss_gone()) else 0.0 # despejar la vista de Jesús
 	var angel_size := lerpf(0.82, 0.62, minf(sim.angels / 80.0, 1.0))
 	_angels.visible_instance_count = sim.angels
 	for i in sim.angels:
@@ -755,11 +883,11 @@ func _update_crowds(dt: float) -> void:
 	if not sim.boss.is_empty() and _boss.visible and _boss_leave == 0.0:
 		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(8.0, 1, 6.5)), Vector3(sim.boss.x, 0.05, sim.boss.z)))
 		blob += 1
-	for g in sim.giants if _cine.get("k") != "armor" else []:
+	for g in sim.giants if not _cine.get("k") in ["armor", "word"] else []:
 		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(3.6, 1, 3.0)), Vector3(g.x, 0.04, g.z)))
 		blob += 1
 
-	var counts := [0, 0, 0, 0, 0, 0, 0]
+	var counts := [0, 0, 0, 0, 0, 0, 0, 0, 0]
 	var place := func(k: int, t: Transform3D, custom: Color) -> void:
 		if counts[k] < 8:
 			_people[k].set_instance_transform(counts[k], t)
@@ -776,8 +904,14 @@ func _update_crowds(dt: float) -> void:
 		var top := 1.75
 		if pr.get("call", false):
 			var yaw := atan2(-(sim.player_x - pr.x), pr.z)
-			place.call(3 + DISCIPLES.find(who), Transform3D(Basis(Vector3.UP, yaw), Vector3(pr.x, 0, pr.z)), Color(0, 0, 0, 0))
-			top = 2.45
+			if pr.has("prophet"):
+				place.call(7 if pr.prophet == "elias" else 8, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * 1.25), Vector3(pr.x, 0, pr.z)), Color(0, 0, 0, 0))
+				_place_mat(bed, pr, false)
+				bed += 1
+				top = 2.9
+			else:
+				place.call(3 + DISCIPLES.find(who), Transform3D(Basis(Vector3.UP, yaw), Vector3(pr.x, 0, pr.z)), Color(0, 0, 0, 0))
+				top = 2.45
 		elif who in ["Paralítico", "Suegra de Pedro"]:
 			place.call(int(absf(pr.x) * 10.0) % 3, Transform3D(Basis.from_euler(Vector3(PI / 2, 0.5, 0)).scaled(Vector3.ONE * 1.3), Vector3(pr.x - 0.55, 0.45, pr.z - 1.0)), Color(0, 1, 0, 0))
 			top = 1.5
@@ -803,6 +937,8 @@ func _update_crowds(dt: float) -> void:
 	while tag < _names.size():
 		_names[tag].visible = false
 		tag += 1
+	var all_up: bool = sim.praying > 0.0 or sim.stun > 0.0 or _cine.get("k") == "word" or (sim.state == "won" and boss_gone())
+	_lift = lerpf(_lift, 2.4 if all_up else 0.0, 1.0 - exp(-6.0 * dt))
 	for i in _followers.size():
 		var fo := _followers[i]
 		var goal := Vector3(clampf(sim.player_x + (-1.0 if i % 2 else 1.0) * 0.85, -4.2, 4.2), 0, 1.3 + (i / 2) * 1.0)
@@ -810,7 +946,7 @@ func _update_crowds(dt: float) -> void:
 		if greeting:
 			goal = fo.p
 		fo.p = fo.p.lerp(goal, 1.0 - exp(-3.0 * dt))
-		place.call(fo.kind, Transform3D(Basis(Vector3.UP, atan2(-(sim.player_x - fo.p.x), fo.p.z)) if greeting else Basis.IDENTITY, fo.p), Color(i * 0.37, 0, 0, 0))
+		place.call(fo.kind, Transform3D(Basis(Vector3.UP, atan2(-(sim.player_x - fo.p.x), fo.p.z)) if greeting else Basis.IDENTITY, fo.p + Vector3(0, sim.height() * 1.9, 0)), Color(i * 0.37, 0, _lift, 0)) # saltan, oran y alaban con Jesús
 		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(1.0, 1, 0.9)), fo.p + Vector3(0, 0.03, 0)))
 		blob += 1
 	if sim.level.get("captive", false) and not sim.boss.is_empty() and not _captive_free:
@@ -838,6 +974,21 @@ func _place_mat(i: int, pr: Dictionary, lying: bool) -> void:
 	_mats[i].position = Vector3(pr.x, 0, pr.z)
 	_mats[i].get_child(1).visible = lying
 	_mats[i].get_child(0).scale = Vector3.ONE * (1.0 + sin(_clock * 4.0) * 0.12)
+
+
+func _update_gifts() -> void:
+	_coins = _swap(_coins)
+	var n := mini(sim.coins.size(), 48) if not _cine.get("k") in ["armor", "word", "giant"] else 0
+	_coins.visible_instance_count = n
+	for i in n:
+		var c := sim.coins[i]
+		_coins.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(PI / 2, 0, 0)).rotated(Vector3.UP, _clock * 3.0 + c.z * 0.3), Vector3(c.x, 0.85 + sin(_clock * 3.0 + i) * 0.08, c.z)))
+	for i in _lions.size():
+		var li := _lions[i]
+		li.visible = i < sim.beasts.size()
+		if li.visible:
+			li.position = Vector3(sim.beasts[i].x, absf(sin(_clock * 11.0 + i)) * 0.45, sim.beasts[i].z)
+			_puff(li.position + Vector3(0, 0.8, 1.2), Color(1.0, 0.75, 0.3), 0.8, 0.45, Vector3(0, 0.6, 1.0))
 
 
 func _update_rings() -> void:
@@ -941,7 +1092,12 @@ func _update_boss(dt: float) -> void:
 func _update_giants(dt: float) -> void:
 	for i in _giants.size():
 		var node := _giants[i]
-		node.visible = i < sim.giants.size() and _cine.get("k") != "armor"
+		node.visible = i < sim.giants.size() and not _cine.get("k") in ["armor", "word"]
+		var mark := _giant_marks[i]
+		mark.visible = node.visible and sim.giants[i].get("wind", 0.0) > 0.0
+		if mark.visible:
+			mark.position = Vector3(sim.giants[i].tx, 0.08, 0)
+			mark.material_override.albedo_color.a = 0.42 + sin(_clock * 18.0) * 0.16
 		if not node.visible:
 			continue
 		var g := sim.giants[i]
@@ -952,13 +1108,15 @@ func _update_giants(dt: float) -> void:
 		var m: ShaderMaterial = node.material_override
 		m.set_shader_parameter("flash", Color(1.0, 0.75, 0.4, g.hit * 0.25))
 		var up := 0.4
-		if g.push > 0.0:
+		var down: bool = g.push > 0.0 or g.get("tired", 0.0) > 0.0
+		if down:
 			up = 0.9 # la maza ya cayó
-		elif g.z > -8.0:
+		elif g.get("wind", 0.0) > 0.0:
 			up = 2.7
 		var cur: Variant = m.get_shader_parameter("raise_r")
-		m.set_shader_parameter("raise_r", lerpf(cur if cur != null else 0.4, up, 1.0 - exp((-16.0 if g.push > 0.0 else -5.0) * dt)))
-		node.rotation.x = 0.16 if g.push > 0.0 else 0.0
+		m.set_shader_parameter("raise_r", lerpf(cur if cur != null else 0.4, up, 1.0 - exp((-16.0 if down else -7.0) * dt)))
+		node.rotation.x = -0.3 if g.get("tired", 0.0) > 0.0 else (0.16 if g.push > 0.0 else 0.0)
+		m.set_shader_parameter("walk", 0.1 if g.get("wind", 0.0) > 0.0 or g.get("tired", 0.0) > 0.0 else 1.0)
 
 
 func _update_pickups() -> void:
@@ -1134,6 +1292,11 @@ func _update_camera(dt: float) -> void:
 			eye = Vector3(px + sin(a) * 3.3, 1.75, -cos(a) * 3.6)
 			look = Vector3(px, 1.2, 0)
 			slow = 0.0
+		elif _cine.k == "word": # de frente y desde abajo, casi detenido
+			var a: float = 0.55 - _cine.t * 0.3
+			eye = Vector3(px + sin(a) * 4.0, 1.15, -cos(a) * 4.2)
+			look = Vector3(px, 1.55, 0)
+			slow = 0.06
 		elif _cine.k == "giant":
 			var g: Vector3 = _cine.p
 			eye = g + Vector3(2.2, 1.5, 9.6)

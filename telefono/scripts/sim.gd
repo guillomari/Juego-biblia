@@ -20,7 +20,19 @@ const NET_CHARGE := 13.0 ## segundos con un discípulo; con cuatro, la mitad
 const NET_REACH := 13.0
 const BOSS_Z := -17.0
 const GIANT_SPEED := 3.6
-const GIANT_REACH := 2.0
+const GIANT_REACH := 1.7
+const GIANT_STOP := -4.6 ## aquí se planta y levanta la maza
+const WINDUP := 1.15
+const TIRED := 1.9 ## si falla, queda cansado y recibe doble
+const GUARD_TIME := 5.0
+const WORD_GAP := 16.0
+const FASTS := 21 ## ayunos para el superpoder: los días de Daniel 10
+const FAST_GAP := 6.0
+const FIRE_CHARGE := 24.0
+const FIRE_FALL := 0.5
+const LION_CHARGE := 28.0
+const LION_SPEED := 15.0
+const WORD_DELAY := 0.15 ## la palabra se dice en cámara lenta y luego obra
 const SHIELD_CHARGE := 9.0
 const SLASH_EVERY := 1.5
 const SLASH_SPEED := 24.0
@@ -82,6 +94,14 @@ var praise := 0.4
 var praying := 0.0 ## segundos que faltan
 var stun := 0.0 ## enemigos detenidos por la alabanza
 var jump_t := 0.0
+var prophets: Array[String] = []
+var fire := 0.0 ## 0..1, el fuego de Elías
+var lions := 0.0 ## 0..1, el poder de Daniel
+var fasts := 0
+var coins: Array[Dictionary] = [] ## ayunos en el camino
+var beasts: Array[Dictionary] = [] ## leones de luz corriendo
+var guard := 0.0 ## segundos en que nada lo daña
+var word := "" ## la palabra que está diciendo
 var rings: Array[float] = [] ## ondas del jefe: posición z
 
 var _next := 0
@@ -90,6 +110,14 @@ var _volley := 0.0
 var _slash := 0.0
 var _debt := 0.0
 var _help := 0.0
+var _word_t := 0.0
+var _fire_t := 0.0
+var _fire_at := Vector2.ZERO
+var _coin_t := 3.0
+var _word_cool := 8.0
+var _boss_words := 0
+var _crowd_words := 0
+var _giant_words := 0
 var _rng := RandomNumberGenerator.new()
 var _head := PackedInt32Array()
 var _link := PackedInt32Array()
@@ -124,6 +152,10 @@ func step(dt: float) -> void:
 	if giants.is_empty():
 		clock += dt
 	stun = maxf(0.0, stun - dt)
+	guard = maxf(0.0, guard - dt)
+	_step_word(dt)
+	_step_prophets(dt)
+	_move_coins(dt)
 	if not kids:
 		pray = minf(1.0, pray + dt / PRAY_CHARGE)
 		praise = minf(1.0, praise + dt / PRAISE_CHARGE)
@@ -153,8 +185,8 @@ func step(dt: float) -> void:
 	_move_boss(foe)
 	_move_orbs(foe)
 	_move_rings(foe)
-	if kids and net >= 1.0 and _net_useful():
-		cast_net()
+	if kids:
+		_auto_powers()
 	if state == "run":
 		_check_faith()
 
@@ -224,6 +256,145 @@ func cast_net() -> bool:
 		if giants[i].z > -NET_REACH - 2.0 and absf(giants[i].x - player_x) < width + 0.8:
 			_hit_giant(i, giants[i].max * 0.1)
 	return true
+
+
+## En modo Niños los poderes salen solos, de uno en uno, cuando hacen falta.
+func _auto_powers() -> void:
+	if state != "run" or not beasts.is_empty() or _fire_t > 0.0 or word != "":
+		return
+	var big: bool = boss.get("here", false)
+	for g in giants:
+		if g.z > -18.0:
+			big = true
+	if net >= 1.0 and _net_useful():
+		cast_net()
+	elif not (big or _net_useful()):
+		return
+	elif fire >= 1.0:
+		use_fire()
+	elif lions >= 1.0:
+		use_lions()
+	elif fasts >= FASTS and big:
+		use_fast()
+
+
+## Elías: cae fuego sobre el más fuerte, o sobre la multitud más cercana.
+func use_fire() -> bool:
+	if state != "run" or fire < 1.0:
+		return false
+	fire = 0.0
+	_fire_at = Vector2(player_x, -9.0)
+	if boss.get("here", false):
+		_fire_at = Vector2(boss.x, boss.z)
+	elif not giants.is_empty() and giants[0].z > -26.0:
+		_fire_at = Vector2(giants[0].x, giants[0].z)
+	else:
+		var n := 0
+		var sum := Vector2.ZERO
+		for i in ex.size():
+			if ez[i] > -20.0:
+				sum += Vector2(ex[i], ez[i])
+				n += 1
+		if n > 0:
+			_fire_at = sum / n
+	_fire_t = FIRE_FALL
+	_emit("fire", {"x": _fire_at.x, "z": _fire_at.y})
+	return true
+
+
+## Daniel: nada lo daña y dos leones de luz corren contra el mal.
+func use_lions() -> bool:
+	if state != "run" or lions < 1.0:
+		return false
+	lions = 0.0
+	guard = maxf(guard, GUARD_TIME)
+	for side in [-1.3, 1.3]:
+		beasts.append({"x": clampf(player_x + side, -3.2, 3.2), "z": -1.0, "giants": [], "boss": false})
+	_emit("lions")
+	return true
+
+
+## Veintiún ayunos: «este linaje no sale sino por oración y ayuno».
+func use_fast() -> bool:
+	if state != "run" or fasts < FASTS:
+		return false
+	fasts -= FASTS
+	cast_out += ex.size()
+	for i in ex.size():
+		_emit("pop", {"x": ex[i], "z": ez[i], "bad": false})
+	for a in [ex, ez, ehp, ephase, esize]:
+		a.clear()
+	orbs.clear()
+	rings.clear()
+	stun = maxf(stun, 2.0)
+	_emit("fast", {"x": player_x})
+	for i in range(giants.size() - 1, -1, -1):
+		_hit_giant(i, giants[i].max * 0.35)
+	if boss.get("here", false):
+		_hit_boss(boss.max * 0.1)
+	return true
+
+
+func _step_prophets(dt: float) -> void:
+	if "elias" in prophets:
+		fire = minf(1.0, fire + dt / FIRE_CHARGE)
+	if "daniel" in prophets:
+		lions = minf(1.0, lions + dt / LION_CHARGE)
+	if _fire_t > 0.0:
+		_fire_t -= dt
+		if _fire_t <= 0.0:
+			_burn()
+	for i in range(beasts.size() - 1, -1, -1):
+		var b := beasts[i]
+		b.z -= LION_SPEED * dt
+		for e in range(ex.size() - 1, -1, -1):
+			if absf(ez[e] - b.z) < 1.1 and absf(ex[e] - b.x) < 1.35:
+				cast_out += 1
+				_emit("pop", {"x": ex[e], "z": ez[e], "bad": false})
+				_remove_enemy(e)
+		for k in range(giants.size() - 1, -1, -1):
+			if b.z < giants[k].z + 0.8 and absf(giants[k].x - b.x) < 2.6 and not giants[k].name in b.giants:
+				b.giants.append(giants[k].name)
+				_hit_giant(k, giants[k].max * 0.12)
+		if boss.get("here", false) and b.z < boss.z + 1.0 and not b.boss:
+			b.boss = true
+			_hit_boss(boss.max * 0.035)
+		if b.z < -28.0 or b.boss:
+			beasts.remove_at(i)
+		if state != "run":
+			return
+
+
+func _burn() -> void:
+	_emit("burn", {"x": _fire_at.x, "z": _fire_at.y})
+	for i in range(ex.size() - 1, -1, -1):
+		if Vector2(ex[i], ez[i]).distance_to(_fire_at) < 4.2:
+			cast_out += 1
+			_emit("pop", {"x": ex[i], "z": ez[i], "bad": false})
+			_remove_enemy(i)
+	for i in range(giants.size() - 1, -1, -1):
+		if Vector2(giants[i].x, giants[i].z).distance_to(_fire_at) < 4.5:
+			_hit_giant(i, giants[i].max * 0.2)
+	if boss.get("here", false):
+		_hit_boss(boss.max * 0.06)
+
+
+func _move_coins(dt: float) -> void:
+	_coin_t -= dt
+	if _coin_t <= 0.0:
+		_coin_t = FAST_GAP
+		var x := _rng.randf_range(-2.8, 2.8)
+		for i in 5: # una fila: se sigue con el dedo
+			coins.append({"x": clampf(x + sin(i * 0.7) * 0.5, -3.3, 3.3), "z": SPAWN_Z * 0.7 - i * 1.3})
+	for i in range(coins.size() - 1, -1, -1):
+		var c := coins[i]
+		c.z += SCROLL * dt
+		if absf(c.z) < 0.8 and absf(c.x - player_x) < (2.0 if kids else 1.1):
+			coins.remove_at(i)
+			_emit("coin", {"full": fasts == FASTS - 1})
+			fasts = mini(fasts + 1, FASTS)
+		elif c.z > 3.0:
+			coins.remove_at(i)
 
 
 func _net_useful() -> bool:
@@ -313,6 +484,8 @@ func _spawn() -> void:
 			"person":
 				people.append({"x": e.x, "z": SPAWN_Z, "healed": false, "name": e.get("call", e.get("name", "")),
 					"done": e.get("done", ""), "say": e.get("say", "j_fe"), "call": e.has("call"), "ask": e.get("ask", {})})
+			"prophet":
+				people.append({"x": e.x, "z": SPAWN_Z, "healed": false, "name": Levels.PROPHETS[e.who].name, "call": true, "prophet": e.who, "ask": {}})
 			"boss":
 				var b: Dictionary = level.boss
 				boss = {"x": 0.0, "z": SPAWN_Z, "hp": b.hp * _ease(), "max": b.hp * _ease(), "ring": 4.0, "t": 0.0, "orb": b.orb_every, "add": 5.0, "hit": 0.0, "here": false}
@@ -405,7 +578,15 @@ func _ask(q: Dictionary) -> void:
 
 func _heal(p: Dictionary) -> void:
 	faith = minf(100.0, faith + 20.0)
-	if p.get("call", false):
+	if p.has("prophet"):
+		prophets.append(p.prophet)
+		if p.prophet == "elias":
+			fire = 0.9 if kids else 1.0 # en Niños sale solo: que acabe antes la escena
+		else:
+			lions = 0.9 if kids else 1.0
+		_add_angels(3)
+		_emit("prophet", {"x": p.x, "z": p.z, "who": p.prophet})
+	elif p.get("call", false):
 		disciples.append(p.name)
 		_add_angels(2)
 		net = 1.0
@@ -435,7 +616,7 @@ func _move_pickups(dt: float) -> void:
 func _hit_giant(i: int, d: float) -> void:
 	var g := giants[i]
 	g.hit = 1.0
-	g.hp -= d
+	g.hp -= d * (2.0 if g.get("tired", 0.0) > 0.0 else 1.0)
 	if g.hp <= 0.0:
 		giants.remove_at(i)
 		cast_out += 1
@@ -453,7 +634,21 @@ func _move_giants(dt: float) -> void:
 			g.push -= dt
 			g.z -= 11.0 * dt
 			continue
+		if g.get("tired", 0.0) > 0.0:
+			g.tired -= dt
+			if g.tired <= 0.0:
+				g.push = 0.7
+			continue
+		if g.get("wind", 0.0) > 0.0: # el círculo ya está marcado: hay tiempo de salir
+			g.wind -= dt
+			if g.wind <= 0.0:
+				_slam(g)
+			continue
 		g.z += (GIANT_SPEED if g.z > -24.0 else GIANT_SPEED * 2.5) * dt
+		if g.hp < g.max * 0.5 and not g.get("spoken", false) and g.z > -20.0 and _word_cool <= 0.0:
+			g.spoken = true
+			_say_word(Levels.GIANT_WORDS[_giant_words % Levels.GIANT_WORDS.size()])
+			_giant_words += 1
 		if g.z > -20.0:
 			g.x = move_toward(g.x, player_x, 1.1 * dt)
 		g.orb -= dt
@@ -461,12 +656,84 @@ func _move_giants(dt: float) -> void:
 			g.orb = 2.8
 			orbs.append({"x": player_x, "z0": g.z, "x0": g.x, "t": 0.0, "fire": true})
 			_emit("orb")
-		if g.z >= -1.2:
-			g.push = 1.0
-			var hit: bool = absf(g.x - player_x) < GIANT_REACH
-			_emit("slam", {"x": g.x, "hit": hit})
-			if hit:
-				_hurt(18, 38.0)
+		if g.z >= GIANT_STOP:
+			g.wind = WINDUP * (1.6 if kids else 1.0)
+			g.tx = player_x
+			_emit("windup", {"x": g.tx})
+
+
+func _slam(g: Dictionary) -> void:
+	var hit: bool = absf(g.tx - player_x) < GIANT_REACH
+	var before := angels
+	var sword := has("espada")
+	if hit:
+		_hurt(11 if sword else 18, 24.0 if sword else 38.0) # la espada desvía parte del golpe
+		g.push = 1.0
+		if sword: # y quien choca con la espada sale herido
+			g.hit = 1.0
+			g.hp = maxf(1.0, g.hp - g.max * 0.08)
+	else:
+		g.tired = TIRED
+	_emit("slam", {"x": g.tx, "hit": hit, "lost": before - angels, "sword": sword})
+
+
+func _say_word(id: String) -> void:
+	word = id
+	_word_t = WORD_DELAY
+	_word_cool = WORD_GAP
+	guard = maxf(guard, 1.0) # mientras habla nada lo toca
+	_emit("word", {"id": id})
+
+
+func _step_word(dt: float) -> void:
+	_word_cool = maxf(0.0, _word_cool - dt)
+	if word != "":
+		_word_t -= dt
+		if _word_t <= 0.0:
+			var id := word
+			word = ""
+			_word_power(id)
+		return
+	if boss.get("here", false):
+		if _boss_words < Levels.BOSS_AT.size() and boss.hp <= boss.max * Levels.BOSS_AT[_boss_words]:
+			_boss_words += 1
+			_say_word(level.get("boss_words", ["p_potestad", "p_rodilla", "p_abismo"])[_boss_words - 1])
+	elif giants.is_empty() and _word_cool <= 0.0:
+		var near := 0
+		for z in ez:
+			if z > -24.0 and z < -5.0:
+				near += 1
+		if near >= 70:
+			_say_word(Levels.CROWD_WORDS[_crowd_words % Levels.CROWD_WORDS.size()])
+			_crowd_words += 1
+
+
+func _word_power(id: String) -> void:
+	var power_kind: String = Levels.WORDS[id].power
+	var fx := {"id": id, "power": power_kind, "x": player_x, "z": 0.0}
+	match power_kind:
+		"fall":
+			var share := 0.8 if kids else 0.55
+			for i in range(ex.size() - 1, -1, -1):
+				if ez[i] > -26.0 and esize[i] == 1.0 and _rng.randf() < share:
+					cast_out += 1
+					_emit("pop", {"x": ex[i], "z": ez[i], "bad": false})
+					_remove_enemy(i)
+		"guard":
+			guard = GUARD_TIME
+		"light":
+			faith = minf(100.0, faith + 25.0)
+			_add_angels(10)
+		"beam":
+			orbs.clear()
+			rings.clear()
+			if boss.get("here", false):
+				fx.x = boss.x
+				fx.z = boss.z
+				stun = maxf(stun, 1.5)
+	_emit("word_fx", fx)
+	if power_kind == "beam" and boss.get("here", false):
+		_hit_boss(boss.max * 0.06)
 
 
 func _cut(d: float) -> float:
@@ -504,6 +771,9 @@ func _move_slashes(dt: float) -> void:
 
 
 func _hurt(cost_angels: int, cost_faith: float) -> void:
+	if guard > 0.0:
+		_emit("guarded")
+		return
 	if cost_angels >= 5 and has("escudo") and shield >= 1.0:
 		shield = 0.0
 		_emit("block")
@@ -672,6 +942,8 @@ func _hit_boss(d: float) -> void:
 		orbs.clear()
 		rings.clear()
 		slashes.clear()
+		beasts.clear()
+		_fire_t = 0.0
 		for i in ex.size():
 			_emit("pop", {"x": ex[i], "z": ez[i], "bad": false})
 		cast_out += ex.size()

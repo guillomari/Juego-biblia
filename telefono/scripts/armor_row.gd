@@ -14,17 +14,18 @@ const SHAPES := {
 }
 
 var sim: Sim
+var font: Font
 var _state := ""
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(SLOT * 6, SLOT - 4)
+	custom_minimum_size = Vector2(SLOT * 8.4, SLOT - 4)
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
 func refresh(s: Sim) -> void:
 	sim = s
-	var now := "%s %d %s" % [s.armor, int(s.shield * 24.0), s.helmet_used]
+	var now := "%s %d %s %d" % [s.armor, int(s.shield * 24.0), s.helmet_used, s.fasts]
 	if now != _state:
 		_state = now
 		queue_redraw()
@@ -45,3 +46,15 @@ func _draw() -> void:
 		for p in SHAPES[piece]:
 			pts.append(c + Vector2(p[0], p[1]) * 0.78)
 		draw_colored_polygon(pts, GOLD if ready else (GOLD.darkened(0.5) if on else Color(0.6, 0.55, 0.5, 0.3)))
+	# ayunos juntados
+	var full := sim.fasts >= Sim.FASTS
+	var m := Vector2(SLOT * 6.55, SLOT * 0.5 - 2.0)
+	draw_circle(m, 21.0, GOLD if full else GOLD.darkened(0.2), true, -1.0, true)
+	draw_arc(m, 15.0, 0.0, TAU, 28, Color(0.5, 0.3, 0.08), 2.5, true)
+	draw_rect(Rect2(m - Vector2(2, 10), Vector2(4, 20)), Color(0.5, 0.3, 0.08))
+	draw_rect(Rect2(m - Vector2(7, 5), Vector2(14, 4)), Color(0.5, 0.3, 0.08))
+	if font:
+		var at := Vector2(SLOT * 6.98, SLOT * 0.5 + 9.0)
+		var t := "%d/%d" % [sim.fasts, Sim.FASTS]
+		draw_string_outline(font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 8, Color(0.08, 0.04, 0.05))
+		draw_string(font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, GOLD if full else Color(1.0, 0.95, 0.85))

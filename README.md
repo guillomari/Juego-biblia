@@ -30,5 +30,5 @@ Juego educativo interactivo para niños que recorre las grandes historias de la 
 
 ## 📱 Nuevo: Camino de Luz (juego para teléfono)
 
-En la carpeta [`telefono/`](telefono/) está el juego 3D para Android, hecho en Godot. Mundo 1: el Desierto. Mundo 2: Galilea. Con voces, gigantes y la armadura de Dios.
+En la carpeta [`telefono/`](telefono/) está el juego 3D para Android, hecho en Godot. Mundo 1: el Desierto. Mundo 2: Galilea. Con voces, gigantes, la armadura de Dios, versículos con poder durante la batalla, los profetas Elías y Daniel, y los 21 ayunos.
 Este juego web no cambió.

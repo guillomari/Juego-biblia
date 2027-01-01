@@ -10,6 +10,7 @@ var _pool: Array[AudioStreamPlayer] = []
 var _music := AudioStreamPlayer.new()
 var _voice := AudioStreamPlayer.new()
 var _queue: Array[String] = []
+var _now := ""
 var _last := {}
 var _cache := {}
 
@@ -55,6 +56,12 @@ func say(id: String, after := false) -> void:
 	_speak(id)
 
 
+## Aviso corto que no interrumpe un versículo de la batalla.
+func say_soft(id: String, after := false) -> void:
+	if not (_voice.playing and _now.begins_with("p_")):
+		say(id, after)
+
+
 func hush() -> void:
 	_queue.clear()
 	_voice.stop()
@@ -75,6 +82,7 @@ func _speak(id: String) -> void:
 		_cache[id] = load("res://audio/voz/%s.mp3" % id)
 	_voice.stream_paused = false
 	_voice.stream = _cache[id]
+	_now = id
 	_voice.play()
 
 

@@ -154,7 +154,7 @@ func show_credits() -> void:
 	var box := _open_panel()
 	_text(box, "Créditos", 52, GOLD, TITLE_FONT)
 	_text(box, "Textos bíblicos: Reina-Valera 1909, dominio público.", 31)
-	_text(box, "Los ejércitos de ángeles, los demonios en multitud, las sanidades en el desierto, la red de luz, los gigantes, Jesús vestido con las piezas de la armadura y los espíritus con nombre propio son una representación creativa. También se reúnen en un mismo nivel sanidades de distintos momentos. El relato está en Mateo 4 y 8, Marcos 1 y 2, y Lucas 4 y 13; la armadura de Dios, en Efesios 6. «Te ato, y te echo fuera» se inspira en Mateo 12:28-29; no es una cita textual.", 29)
+	_text(box, "Los ejércitos de ángeles, los demonios en multitud, las sanidades en el desierto, la red de luz, los gigantes, Jesús vestido con las piezas de la armadura y los espíritus con nombre propio son una representación creativa. También se reúnen en un mismo nivel sanidades de distintos momentos. El relato está en Mateo 4 y 8, Marcos 1 y 2, y Lucas 4 y 13; la armadura de Dios, en Efesios 6. «Te ato, y te echo fuera» se inspira en Mateo 12:28-29, «En mi nombre se doblará toda rodilla» en Filipenses 2:10 y «Al abismo serás arrojado» en Apocalipsis 20:3; no son citas textuales. Jesús dice en la batalla versículos de Salmos, Isaías y los Evangelios, algunos abreviados. Los profetas Elías (2 Reyes 1:10) y Daniel (Daniel 6:22), que aquí acompañan a Jesús, los leones de luz y las monedas de ayuno son simbólicos; los 21 ayunos recuerdan Daniel 10:2-13, y el superpoder, Mateo 17:21. En los Evangelios Jesús no permitió pedir fuego contra personas (Lucas 9:54-55): en el juego solo cae sobre demonios.", 29)
 	_text(box, "Las voces son generadas por inteligencia artificial (ElevenLabs).", 31)
 	_text(box, "Hecho con Godot Engine (licencia MIT). Tipografías Cinzel y Alegreya Sans (licencia OFL).", 31)
 	_button(box, "Volver", show_title, true)
@@ -315,7 +315,7 @@ func _react(e: Dictionary) -> void:
 		"heal":
 			sound.play("heal", -2.0)
 			_float(e.name if e.name else "¡Sano y libre!", CREAM)
-			sound.say(e.say)
+			sound.say_soft(e.say)
 		"call":
 			sound.play("heal", -2.0)
 			_float("%s sigue a Jesús" % e.name, GOLD)
@@ -332,18 +332,62 @@ func _react(e: Dictionary) -> void:
 			sound.play("gate_good")
 			_float(Levels.ARMOR[e.piece].name, GOLD)
 			hint(Levels.ARMOR[e.piece].effect, 4.0)
-			sound.say(e.piece)
+			sound.say_soft(e.piece)
 			if e.full:
-				sound.say("armadura", true)
+				sound.say_soft("armadura", true)
 		"giant_here":
 			sound.play("boss", -4.0, 1.0)
 			hint("¡%s! %s" % [e.name, "La armadura te defiende" if sim.has("escudo") else "Apártate de su golpe"], 3.0)
 		"giant_down":
 			sound.play("win", -5.0)
-			sound.say("j_fuera")
+			sound.say_soft("j_fuera")
 			_float("¡Fuera!  +8 ángeles", GOLD)
+		"prophet":
+			var who: Dictionary = Levels.PROPHETS[e.who]
+			sound.play("heal")
+			sound.say(who.say)
+			_float("¡%s te acompaña!" % who.name, GOLD)
+			hint("%s (%s)" % [who.gift, who.ref], 4.0)
+		"coin":
+			sound.play("tap", -9.0, 0.03, 1.0 + sim.fasts * 0.03)
+			if e.full:
+				sound.play("gate_good")
+				_float("¡21 ayunos!", GOLD)
+				hint("Superpoder del ayuno listo" if sim.kids else "Toca Ayuno: superpoder listo", 3.0)
+		"fire":
+			sound.play("orb", 0.0, 0.05, 0.6)
+			sound.say_soft("e_fuego")
+			_float("¡Fuego del cielo!", Color(1.0, 0.6, 0.25))
+		"burn":
+			sound.play("boom")
+		"lions":
+			sound.play("boss", -2.0, 0.05, 1.3)
+			_float("¡Los leones de Daniel!", GOLD)
+		"fast":
+			sound.play("win")
+			sound.say("p_ayuno")
+			_float("¡Oración y ayuno!", GOLD)
+			hint("Mateo 17:21", 2.6)
+		"windup":
+			sound.play("orb", -3.0, 0.05, 0.7)
+			hint("¡Sal del círculo rojo!", 1.3)
 		"slam":
 			sound.play("boom")
+			if not e.hit:
+				hint("¡Falló! Ahora pégale: recibe doble", 1.8)
+			elif e.lost > 0:
+				_float("Te golpeó: −%d ángeles" % e.lost, Color(1.0, 0.45, 0.5))
+		"word":
+			sound.say(e.id)
+			hint("%s\n%s" % [Levels.WORDS[e.id].name, Levels.WORDS[e.id].ref], 2.6)
+		"word_fx":
+			sound.play("win" if e.power == "beam" else "heal", -3.0)
+			if e.power == "guard":
+				hint("Nada te daña por unos segundos", 2.5)
+			elif e.power == "light":
+				hint("+Fe  +10 ángeles", 2.5)
+		"guarded":
+			sound.play("boom", -14.0, 0.25, 1.7)
 		"slash":
 			sound.play("net", -15.0, 0.05, 1.7)
 		"pray":
@@ -517,6 +561,7 @@ func _build_hud() -> void:
 	pause.size_flags_horizontal = Control.SIZE_SHRINK_END
 	pause.add_theme_font_override("font", TITLE_FONT)
 
+	_armor_row.font = BOLD_FONT
 	top.add_child(_armor_row)
 	_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_boss_box)
@@ -529,14 +574,19 @@ func _build_hud() -> void:
 	_net_button = _power("Red", 1.0, 0.0, func() -> void: sim.cast_net(), func() -> float: return sim.net, func() -> bool: return not sim.disciples.is_empty())
 	_power("Orar", 0.0, 0.0, func() -> void: sim.start_prayer(), func() -> float: return sim.pray, func() -> bool: return true)
 	_power("Alabar", 0.0, 1.0, func() -> void: sim.start_praise(), func() -> float: return sim.praise, func() -> bool: return true)
+	_power("Ayuno", 0.0, 2.0, func() -> void: sim.use_fast(), func() -> float: return float(sim.fasts) / Sim.FASTS, func() -> bool: return sim.fasts >= Sim.FASTS)
+	_power("Fuego", 1.0, 1.0, func() -> void: sim.use_fire(), func() -> float: return sim.fire, func() -> bool: return "elias" in sim.prophets)
+	_power("Leones", 1.0, 2.0, func() -> void: sim.use_lions(), func() -> float: return sim.lions, func() -> bool: return "daniel" in sim.prophets)
 
 	_style(_hint, 40, CREAM, BOLD_FONT)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.anchor_left = 0.08
 	_hint.anchor_right = 0.92
-	_hint.anchor_top = 0.62
-	_hint.anchor_bottom = 0.68
+	_hint.anchor_top = 0.5
+	_hint.anchor_bottom = 0.59
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_hud.add_child(_hint)
 	_bar(_bind_bar, GOLD, 36)
 	_bind_bar.anchor_left = 0.14
@@ -606,8 +656,8 @@ func _refresh_hud(dt: float) -> void:
 		_boss_bar.value = sim.boss.hp
 	for p in _powers:
 		var v: float = p.charge.call()
-		p.b.visible = not sim.kids and sim.state == "run" and p.shown.call()
-		p.b.disabled = v < 1.0
+		p.b.visible = not sim.kids and sim.state == "run" and world._cine.get("k") != "word" and p.shown.call()
+		p.b.disabled = v < 1.0 or not world._cine.is_empty() # durante una escena el efecto no se vería
 		p.bar.visible = p.b.visible and v < 1.0
 		p.bar.value = v
 	_bind_bar.visible = sim.state == "bind"
@@ -627,8 +677,8 @@ func _float(t: String, c: Color) -> void:
 	_style(l, 46, c, BOLD_FONT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.anchor_right = 1.0
-	l.anchor_top = 0.5
-	l.anchor_bottom = 0.5
+	l.anchor_top = 0.45
+	l.anchor_bottom = 0.45
 	_hud.add_child(l)
 	var tw := create_tween().set_parallel()
 	tw.tween_property(l, "offset_top", -150.0, 1.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)

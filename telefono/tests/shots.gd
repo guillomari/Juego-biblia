@@ -69,7 +69,7 @@ func _process(_dt: float) -> bool:
 					main._answer(true)
 				else:
 					snap("w_pregunta%d" % (s.quiz_index * 10 + s.healed))
-		elif s.state != "bind" or n % 3 == 0:
+		elif cine == "" and (s.state != "bind" or n % 3 == 0):
 			Bot.act(s)
 		for t in [5, 11, 18, 24, 34, 44]:
 			if s.time > t and s.state == "run" and s.boss.is_empty() and cine == "":
@@ -88,6 +88,25 @@ func _process(_dt: float) -> bool:
 			snap("pieza%d" % s.armor.size())
 		if s.boss.get("here", false) and cine == "" and s.state == "run" and s.boss.t > 4.0:
 			snap("pelea")
+		if cine == "word" and main.world._cine.t > 1.2:
+			snap("palabra_" + s.word)
+		if main.world._beam_t > 0.15 and main.world._beam_t < 0.5 and cine == "":
+			snap("rayo")
+		if s.guard > 2.0 and cine == "":
+			snap("guarda")
+		if not s.beasts.is_empty() and s.beasts[0].z < -4.0 and s.beasts[0].z > -6.0:
+			snap("leones")
+		if s._fire_t > 0.1 and s._fire_t < 0.3:
+			snap("fuego")
+		if s.coins.size() > 3 and s.coins[0].z > -8.0 and s.coins[0].z < -4.0:
+			snap("ayunos")
+		for pr in s.people:
+			if pr.has("prophet") and pr.z > -6.0:
+				snap("profeta_" + pr.prophet)
+		if s.jump_t > 0.3 and s.jump_t < 0.5:
+			snap("salto")
+		if cine == "" and not s.giants.is_empty() and s.giants[0].get("wind", 0.0) > 0.0 and s.giants[0].wind < 0.6:
+			snap("aviso")
 		if s.rings.size() > 0 and s.rings[0] > -5.0:
 			snap("onda")
 		if s.praying > 0.0 and s.praying < 1.2:

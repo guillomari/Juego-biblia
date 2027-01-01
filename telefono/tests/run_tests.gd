@@ -282,6 +282,82 @@ func rules() -> void:
 	s.step(0.016)
 	check(s.state == "run" and s.faith == 60.0, "en modo Niños hay segunda oportunidad")
 
+	# golpe del gigante: avisa, se puede salir, y la espada defiende
+	for caso in ["quieto", "sale", "espada"]:
+		s = bare()
+		s.angels = 60
+		if caso == "espada":
+			s.armor.assign(["espada"])
+		s._word_cool = 99.0
+		s.giants.append({"x": 0.0, "z": -5.0, "hp": 1e9, "max": 1e9, "name": "Potestad", "push": 0.0, "orb": 99.0, "hit": 0.0})
+		var warned := 0.0
+		for i in 60 * 2:
+			s.step(1.0 / 60.0)
+			if s.giants[0].get("wind", 0.0) > 0.0:
+				warned += 1.0 / 60.0
+				if caso == "sale":
+					s.set_target(2.6)
+		check(warned > 1.0, "el gigante avisa un segundo antes (%s)" % caso)
+		check(s.angels == {"quieto": 42, "sale": 60, "espada": 49}[caso], "ángeles tras el golpe (%s): %d" % [caso, s.angels])
+		if caso == "sale":
+			var hp: float = s.giants[0].hp
+			s._hit_giant(0, 1000.0)
+			check(s.giants[0].hp == hp - 2000.0, "el gigante que falla recibe doble")
+	s = bare()
+	s._word_cool = 0.0
+	s._wave(200, 0.0, 3.5, -10.0)
+	var crowd := s.ex.size()
+	s.step(0.016)
+	check(s.word == "p_mil" and s.guard > 0.0, "ante un batallón Jesús dice el Salmo 91:7")
+	for i in 15:
+		s.step(0.016)
+	check(s.ex.size() < crowd * 0.6, "y caen los demonios")
+	s = Sim.new({"events": [], "quiz": [], "boss": Levels.ALL[0].boss, "boss_words": Levels.ALL[0].boss_words})
+	s.boss = {"x": 0.0, "z": Sim.BOSS_Z, "hp": 1000.0, "max": 1000.0, "t": 0.0, "orb": 99.0, "add": 99.0, "ring": 99.0, "hit": 0.0, "here": true}
+	var said: Array[String] = []
+	for i in 60 * 30:
+		s.step(1.0 / 60.0)
+		s.boss.hp -= 0.6
+		if s.word != "" and not s.word in said:
+			said.append(s.word)
+		if s.boss.hp < 5.0:
+			break
+	check(said == ["p_potestad", "p_rodilla", "p_abismo"], "tres palabras durante la pelea con el jefe")
+	for id in Levels.WORDS:
+		check(ResourceLoader.exists("res://audio/voz/%s.mp3" % id), "voz de " + id)
+
+	# profetas y ayunos
+	s = bare()
+	s._word_cool = 99.0
+	s._coin_t = 99.0
+	check(not s.use_fire() and not s.use_lions() and not s.use_fast(), "sin profetas ni ayunos no hay superpoderes")
+	s.prophets.assign(["elias", "daniel"])
+	s.fire = 1.0
+	s.lions = 1.0
+	s._wave(100, 0.0, 2.0, -9.0)
+	crowd = s.ex.size()
+	check(s.use_fire(), "Elías hace descender fuego")
+	for i in 40:
+		s.step(1.0 / 60.0)
+	check(s.ex.size() < crowd * 0.5 and s.fire < 0.1, "el fuego consume y se recarga despacio")
+	s.use_lions()
+	s.angels = 50
+	s._hurt(18, 38.0)
+	check(s.angels == 50 and s.beasts.size() == 2, "con el poder de Daniel nada lo daña")
+	for i in 60 * 3:
+		s.step(1.0 / 60.0)
+	check(s.beasts.is_empty(), "los leones terminan su carrera")
+	s._wave(100, 0.0, 3.0, -20.0)
+	for i in Sim.FASTS:
+		s.coins.append({"x": s.player_x, "z": -0.1})
+	s.step(0.016)
+	check(s.fasts == 21 and s.use_fast() and s.ex.is_empty() and s.fasts == 0, "21 ayunos limpian la pantalla y se gastan")
+	for l in Levels.ALL:
+		for e in l.events:
+			if e.k == "prophet":
+				check(e.who in Levels.PROPHETS and ResourceLoader.exists("res://audio/voz/%s.mp3" % Levels.PROPHETS[e.who].say), "profeta con voz")
+	check(ResourceLoader.exists("res://audio/voz/p_ayuno.mp3"), "voz del ayuno")
+
 	for l in Levels.ALL:
 		var last := 0.0
 		var seen := []

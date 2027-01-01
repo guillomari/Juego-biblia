@@ -30,8 +30,8 @@ static func act(s: Sim) -> void:
 		if g.z > best - 2.0:
 			giant = true
 			x = g.x
-			if g.push <= 0.0 and g.z > -7.0: # apartarse del golpe
-				x = g.x + (2.6 if g.x < 0.0 else -2.6)
+			if g.get("wind", 0.0) > 0.0: # salir del círculo
+				x = g.tx + (2.4 if g.tx < 0.0 else -2.4)
 	for g in s.gates:
 		if g.z > -14.0:
 			x = -1.8 if gate_score(s, g.l) > gate_score(s, g.r) else 1.8
@@ -54,9 +54,17 @@ static func act(s: Sim) -> void:
 				cost = bad + absf(c - s.player_x)
 				pick = c
 		x = pick
+	elif not giant and best < -9.0:
+		for c in s.coins:
+			if c.z > -6.0 and c.z < 0.5:
+				x = c.x
+				break
 	s.set_target(x)
 	if s.kids:
 		return
+	if giant or best > -12.0 or s.boss.get("here", false):
+		if not s.use_fast() and not s.use_fire():
+			s.use_lions()
 	for r in s.rings:
 		if r > -4.0:
 			s.jump()

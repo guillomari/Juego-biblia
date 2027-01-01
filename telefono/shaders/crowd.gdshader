@@ -31,8 +31,8 @@ void vertex() {
 	float py = shoulder;
 	if (part == 1.0) { a = sw * stride; py = hip; }
 	else if (part == 2.0) { a = -sw * stride; py = hip; }
-	else if (part == 3.0) { a = -sw * 0.35 + raise_l; }
-	else if (part == 4.0) { a = sw * 0.35 * (1.0 - min(raise_r, 1.0)) + raise_r; }
+	else if (part == 3.0) { a = -sw * 0.35 + raise_l + INSTANCE_CUSTOM.z; } // z: brazos en alto de cada persona
+	else if (part == 4.0) { a = sw * 0.35 * (1.0 - min(raise_r, 1.0)) + raise_r + INSTANCE_CUSTOM.z; }
 	if (a != 0.0) {
 		VERTEX = rot_x(VERTEX, py, a);
 		NORMAL = rot_x(NORMAL, 0.0, a);

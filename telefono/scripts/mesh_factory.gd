@@ -221,6 +221,30 @@ static func person(cloth: Color, wrap: Color, hair := Color(-1, 0, 0), beard := 
 	return f.build()
 
 
+## León de luz de Daniel. Mira hacia -Z.
+static func lion() -> ArrayMesh:
+	var f := MeshFactory.new()
+	var gold := Color(1.0, 0.76, 0.34)
+	var mane := Color(0.95, 0.5, 0.12)
+	f.tube([Vector3(0, 0.82, 0.75), Vector3(0, 0.86, 0.3), Vector3(0, 0.92, -0.35), Vector3(0, 0.95, -0.6)], [0.2, 0.27, 0.33, 0.24], gold, STATIC, 12)
+	f.ball(Vector3(0, 1.12, -0.66), Vector3(0.42, 0.46, 0.3), mane, STATIC, 9, 14)
+	for i in 14: # melena
+		var a := TAU * i / 14.0
+		f.tube([Vector3(cos(a) * 0.3, 1.12 + sin(a) * 0.32, -0.68), Vector3(cos(a) * 0.6, 1.12 + sin(a) * 0.62, -0.5)], [0.13, 0.0], mane.lightened(0.12 if i % 2 else 0.0), STATIC, 6)
+	f.ball(Vector3(0, 1.14, -0.9), Vector3(0.24, 0.26, 0.22), gold, STATIC, 9, 12)
+	f.ball(Vector3(0, 1.04, -1.08), Vector3(0.14, 0.12, 0.15), gold.lightened(0.35), STATIC, 7, 10)
+	f.ball(Vector3(0, 1.1, -1.21), Vector3(0.055, 0.04, 0.04), Color(0.25, 0.1, 0.06), STATIC, 5, 7)
+	for s in [-1.0, 1.0]:
+		f.ball(Vector3(s * 0.1, 1.22, -1.08), Vector3(0.035, 0.035, 0.03), Color(1, 1, 0.85), GLOW, 5, 7)
+		f.ball(Vector3(s * 0.2, 1.4, -0.8), Vector3(0.08, 0.1, 0.05), gold, STATIC, 5, 7)
+		f.tube([Vector3(s * 0.19, 0.85, -0.42), Vector3(s * 0.2, 0.45, -0.52), Vector3(s * 0.2, 0.06, -0.5)], [0.14, 0.095, 0.085], gold, LEG_L if s < 0 else LEG_R, 8)
+		f.ball(Vector3(s * 0.2, 0.06, -0.57), Vector3(0.1, 0.06, 0.13), gold.lightened(0.2), LEG_L if s < 0 else LEG_R, 5, 8)
+		f.tube([Vector3(s * 0.17, 0.82, 0.6), Vector3(s * 0.2, 0.45, 0.78), Vector3(s * 0.19, 0.06, 0.66)], [0.17, 0.095, 0.08], gold, LEG_R if s < 0 else LEG_L, 8)
+	f.tube([Vector3(0, 0.9, 0.88), Vector3(0, 1.1, 1.2), Vector3(0, 1.45, 1.3)], [0.05, 0.04, 0.04], gold, STATIC, 6)
+	f.ball(Vector3(0, 1.5, 1.3), Vector3(0.1, 0.13, 0.1), mane, STATIC, 6, 8)
+	return f.build()
+
+
 static func angel() -> ArrayMesh:
 	var f := MeshFactory.new()
 	var robe_c := Color(0.86, 0.92, 1.0)

@@ -26,6 +26,30 @@ const ARMOR := {
 	"espada": {"name": "Espada del Espíritu", "effect": "Tajos de luz que atraviesan"},
 }
 
+## Palabras que Jesús dice en la batalla. "power": fall (caen demonios), guard (nada lo daña), light (fe y ángeles), beam (golpe de luz al más fuerte).
+const WORDS := {
+	"p_mil": {"name": "¡Caerán mil!", "ref": "Salmo 91:7", "power": "fall"},
+	"p_campo": {"name": "¡No temeré!", "ref": "Salmo 27:3", "power": "fall"},
+	"p_luz": {"name": "¡Luz del mundo!", "ref": "Juan 8:12", "power": "fall"},
+	"p_temere": {"name": "¡Dios me guarda!", "ref": "Salmo 27:1", "power": "guard"},
+	"p_herramienta": {"name": "¡No prosperará!", "ref": "Isaías 54:17", "power": "guard"},
+	"p_fuerza": {"name": "¡Nada os dañará!", "ref": "Lucas 10:19", "power": "light"},
+	"p_vencido": {"name": "¡He vencido!", "ref": "Juan 16:33", "power": "light"},
+	"p_potestad": {"name": "¡Toda potestad!", "ref": "Mateo 28:18", "power": "beam"},
+	"p_rodilla": {"name": "¡Toda rodilla!", "ref": "Filipenses 2:10", "power": "beam"},
+	"p_abismo": {"name": "¡Al abismo!", "ref": "Apocalipsis 20:3", "power": "beam"},
+	"p_rayo": {"name": "¡Como un rayo!", "ref": "Lucas 10:18", "power": "beam"},
+}
+## Profetas que Jesús encuentra en el camino: cada uno deja su poder para todo el nivel.
+const PROPHETS := {
+	"elias": {"name": "Elías", "say": "e_fuego", "ref": "2 Reyes 1:10", "gift": "Fuego del cielo"},
+	"daniel": {"name": "Daniel", "say": "e_leones", "ref": "Daniel 6:22", "gift": "Resiste el mal y suelta leones de luz"},
+}
+const CROWD_WORDS := ["p_mil", "p_campo", "p_luz"]
+const GIANT_WORDS := ["p_temere", "p_fuerza", "p_herramienta"]
+## Con el jefe, al bajar su vida a cada fracción; no coinciden con las preguntas.
+const BOSS_AT := [0.68, 0.36, 0.1]
+
 const HINT_BAD := "Esa palabra es verdad, pero no responde a esto."
 
 ## Preguntas del jefe, en orden. "at": fracción de vida en que se detiene. "a": respuesta correcta.
@@ -43,7 +67,7 @@ const ASK_PARALYTIC := {"head": "Un paralítico", "ask": "¿Qué le dice Jesús?
 const ALL := [
 	{
 		"name": "Llevado al desierto", "theme": "day",
-		"say_in": "n1_in", "say_out": ["n1_out"], "say_cast": "j_echo",
+		"say_in": "n1_in", "say_out": ["n1_out"], "say_cast": "j_echo", "boss_words": ["p_potestad", "p_rodilla", "p_abismo"],
 		"intro": "Entonces Jesús fué llevado del Espíritu al desierto, para ser tentado del diablo.", "intro_ref": "Mateo 4:1",
 		"outro": "Porque no nos ha dado Dios el espíritu de temor, sino el de fortaleza, y de amor, y de templanza.", "outro_ref": "2 Timoteo 1:7",
 		"boss": {"name": "Espíritu de Temor", "hp": 3150.0, "kind": 0, "orb_every": 3.6, "minions": 8},
@@ -54,6 +78,7 @@ const ALL := [
 			{"t": 6.5, "k": "armor", "p": "espada", "x": 2.0},
 			{"t": 9.0, "k": "person", "x": -2.4},
 			{"t": 11.0, "k": "wave", "n": 78, "x": 1.2, "w": 2.6},
+			{"t": 14.5, "k": "prophet", "x": 2.0, "who": "elias"},
 			{"t": 16.0, "k": "gate", "l": ["add", -5], "r": ["mul", 2]},
 			{"t": 19.0, "k": "wave", "n": 141, "x": 0.0, "w": 3.4},
 			{"t": 21.5, "k": "armor", "p": "escudo", "x": -2.0},
@@ -67,7 +92,7 @@ const ALL := [
 	},
 	{
 		"name": "Cuarenta días y cuarenta noches", "theme": "dusk",
-		"say_in": "n2_in", "say_out": ["n2_out"], "say_cast": "j_echo",
+		"say_in": "n2_in", "say_out": ["n2_out"], "say_cast": "j_echo", "boss_words": ["p_vencido", "p_potestad", "p_abismo"],
 		"intro": "Y habiendo ayunado cuarenta días y cuarenta noches, después tuvo hambre.", "intro_ref": "Mateo 4:2",
 		"outro": "Porque no tenemos lucha contra sangre y carne; sino contra principados, contra potestades...", "outro_ref": "Efesios 6:12",
 		"boss": {"name": "Principado del Desierto", "hp": 6070.0, "kind": 1, "orb_every": 2.9, "minions": 12},
@@ -81,6 +106,7 @@ const ALL := [
 			{"t": 12.8, "k": "armor", "p": "cinto", "x": -2.0},
 			{"t": 14.0, "k": "wave", "n": 180, "x": 0.0, "w": 3.6},
 			{"t": 18.0, "k": "giant", "name": "Potestad", "hp": 410.0, "x": 0.0},
+			{"t": 20.0, "k": "prophet", "x": -2.2, "who": "daniel"},
 			{"t": 21.0, "k": "person", "x": -2.6},
 			{"t": 23.0, "k": "gate", "l": ["mul", 0.5], "r": ["mul", 2]},
 			{"t": 24.6, "k": "armor", "p": "escudo", "x": 2.2},
@@ -96,7 +122,7 @@ const ALL := [
 	},
 	{
 		"name": "El tentador", "theme": "night",
-		"say_in": "n3_in", "say_out": ["n3_out", "n3_end"], "say_cast": "j_vete_corto",
+		"say_in": "n3_in", "say_out": ["n3_out", "n3_end"], "say_cast": "j_vete_corto", "boss_words": ["p_potestad", "p_rodilla", "p_rayo"],
 		"intro": "Y llegándose á él el tentador, dijo: Si eres Hijo de Dios, di que estas piedras se hagan pan.", "intro_ref": "Mateo 4:3",
 		"outro": "El diablo entonces le dejó: y he aquí los ángeles llegaron y le servían.", "outro_ref": "Mateo 4:11",
 		"boss": {"name": "Satanás", "hp": 10110.0, "kind": 2, "orb_every": 2.3, "minions": 16},
@@ -108,12 +134,14 @@ const ALL := [
 			{"t": 10.0, "k": "gate", "l": ["add", -10], "r": ["add", 12]},
 			{"t": 11.8, "k": "armor", "p": "escudo", "x": 2.2},
 			{"t": 13.0, "k": "wave", "n": 158, "x": -0.6, "w": 3.2},
+			{"t": 14.0, "k": "prophet", "x": 2.2, "who": "elias"},
 			{"t": 17.0, "k": "giant", "name": "Potestad", "hp": 420.0, "x": 0.0},
 			{"t": 20.0, "k": "person", "x": -2.8},
 			{"t": 22.0, "k": "gate", "l": ["mul", 2], "r": ["mul", 0.5]},
 			{"t": 23.8, "k": "armor", "p": "cinto", "x": -2.2},
 			{"t": 25.0, "k": "wave", "n": 283, "x": 0.0, "w": 3.8},
 			{"t": 29.0, "k": "armor", "p": "coraza", "x": 2.0},
+			{"t": 29.0, "k": "prophet", "x": -2.2, "who": "daniel"},
 			{"t": 31.0, "k": "giant", "name": "Gobernador de tinieblas", "hp": 1010.0, "x": 0.0},
 			{"t": 33.0, "k": "person", "x": 2.8},
 			{"t": 35.0, "k": "gate", "l": ["add", -15], "r": ["pow", 1.0]},
@@ -129,7 +157,7 @@ const ALL := [
 	},
 	{
 		"name": "Pescadores de hombres", "theme": "shore", "music": "galilea",
-		"say_in": "j_venid", "say_out": ["n4_out"], "say_cast": "j_echo",
+		"say_in": "j_venid", "say_out": ["n4_out"], "say_cast": "j_echo", "boss_words": ["p_potestad", "p_rodilla", "p_abismo"],
 		"intro": "Venid en pos de mí, y os haré pescadores de hombres.", "intro_ref": "Mateo 4:19",
 		"outro": "El pueblo asentado en tinieblas, vió gran luz; y á los sentados en región y sombra de muerte, luz les esclareció.", "outro_ref": "Mateo 4:16",
 		"boss": {"name": "Espíritu de Tinieblas", "hp": 5780.0, "kind": 3, "orb_every": 3.0, "minions": 10},
@@ -146,6 +174,7 @@ const ALL := [
 			{"t": 20.0, "k": "gate", "l": ["mul", 2], "r": ["add", -6]},
 			{"t": 23.0, "k": "wave", "n": 171, "x": 0.4, "w": 3.2},
 			{"t": 25.0, "k": "brute", "n": 2, "x": 0.0, "w": 1.6},
+			{"t": 26.0, "k": "prophet", "x": 2.0, "who": "elias"},
 			{"t": 27.5, "k": "armor", "p": "cinto", "x": -2.0},
 			{"t": 28.8, "k": "giant", "name": "Gobernador de tinieblas", "hp": 980.0, "x": 0.0},
 			{"t": 30.0, "k": "person", "x": -2.4, "call": "Jacobo"},
@@ -160,7 +189,7 @@ const ALL := [
 	},
 	{
 		"name": "Al ponerse el sol", "theme": "village", "music": "galilea", "disciples": true,
-		"say_in": "n5_in", "say_out": ["n5_out"], "say_cast": "j_echo",
+		"say_in": "n5_in", "say_out": ["n5_out"], "say_cast": "j_echo", "boss_words": ["p_vencido", "p_potestad", "p_abismo"],
 		"intro": "Y cuando fué la tarde, luego que el sol se puso, traían á él todos los que tenían mal, y endemoniados.", "intro_ref": "Marcos 1:32",
 		"outro": "El mismo tomó nuestras enfermedades, y llevó nuestras dolencias.", "outro_ref": "Mateo 8:17",
 		"boss": {"name": "Espíritu de Enfermedad", "hp": 7900.0, "kind": 4, "orb_every": 3.0, "orbs": 2, "minions": 14},
@@ -175,6 +204,7 @@ const ALL := [
 			{"t": 17.8, "k": "armor", "p": "escudo", "x": -2.2},
 			{"t": 18.0, "k": "wave", "n": 182, "x": 0.0, "w": 3.6},
 			{"t": 21.0, "k": "brute", "n": 3, "x": 0.0, "w": 2.4},
+			{"t": 23.0, "k": "prophet", "x": 2.0, "who": "daniel"},
 			{"t": 24.0, "k": "giant", "name": "Potestad", "hp": 650.0, "x": 0.0},
 			{"t": 26.0, "k": "person", "x": 2.6},
 			{"t": 28.0, "k": "person", "x": -0.5},
@@ -195,7 +225,7 @@ const ALL := [
 	},
 	{
 		"name": "En la sinagoga", "theme": "synagogue", "music": "battle", "disciples": true, "captive": true,
-		"say_in": "n6_in", "say_out": ["n6_out"], "say_cast": "j_enmudece",
+		"say_in": "n6_in", "say_out": ["n6_out"], "say_cast": "j_enmudece", "boss_words": ["p_vencido", "p_potestad", "p_abismo"],
 		"intro": "Y había en la sinagoga de ellos un hombre con espíritu inmundo, el cual dió voces.", "intro_ref": "Marcos 1:23",
 		"outro": "¿Qué nueva doctrina es ésta, que con potestad aun á los espíritus inmundos manda, y le obedecen?", "outro_ref": "Marcos 1:27",
 		"boss": {"name": "Espíritu inmundo", "hp": 9660.0, "kind": 5, "orb_every": 2.5, "orbs": 2, "minions": 18},
@@ -208,6 +238,7 @@ const ALL := [
 			{"t": 12.0, "k": "gate", "l": ["add", 14], "r": ["add", -10]},
 			{"t": 13.8, "k": "armor", "p": "escudo", "x": -2.2},
 			{"t": 15.0, "k": "wave", "n": 213, "x": -0.4, "w": 3.4},
+			{"t": 17.0, "k": "prophet", "x": 2.2, "who": "elias"},
 			{"t": 20.0, "k": "giant", "name": "Potestad", "hp": 710.0, "x": 0.0},
 			{"t": 22.0, "k": "person", "x": 2.6},
 			{"t": 24.0, "k": "gate", "l": ["mul", 0.5], "r": ["mul", 2]},
@@ -215,6 +246,7 @@ const ALL := [
 			{"t": 27.0, "k": "wave", "n": 327, "x": 0.0, "w": 3.8},
 			{"t": 31.0, "k": "brute", "n": 4, "x": 0.0, "w": 3.0},
 			{"t": 34.0, "k": "armor", "p": "coraza", "x": 2.0},
+			{"t": 34.0, "k": "prophet", "x": -2.0, "who": "daniel"},
 			{"t": 36.0, "k": "giant", "name": "Gobernador de tinieblas", "hp": 1430.0, "x": 0.0},
 			{"t": 38.0, "k": "person", "x": -2.6},
 			{"t": 40.0, "k": "gate", "l": ["pow", 0.5], "r": ["add", 14]},
