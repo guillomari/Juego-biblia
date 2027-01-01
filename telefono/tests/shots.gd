@@ -1,6 +1,6 @@
 extends SceneTree
 ## Juega solo en la app real y guarda capturas.
-## xvfb-run godot --path telefono --fixed-fps 30 -s tests/shots.gd -- <nivel 0-5> <carpeta>
+## xvfb-run godot --path telefono --fixed-fps 30 -s tests/shots.gd -- <nivel 0-8> <carpeta>
 ## Con --write-movie y un tercer argumento "video" graba la partida completa.
 
 const Bot := preload("res://tests/bot.gd")
@@ -69,8 +69,10 @@ func _process(_dt: float) -> bool:
 					main._answer(true)
 				else:
 					snap("w_pregunta%d" % (s.quiz_index * 10 + s.healed))
-		elif cine == "" and (s.state != "bind" or n % 3 == 0):
+		elif cine == "" and (not s.state in ["bind", "rescue"] or n % 5 == 0):
 			Bot.act(s)
+			if s.state == "bind" and s.level.get("finish", "") == "hold":
+				main._fingers = {0: Vector2.ZERO} if s.holding else {} # la app lee el dedo
 		for t in [5, 11, 18, 24, 34, 44]:
 			if s.time > t and s.state == "run" and s.boss.is_empty() and cine == "":
 				snap("t%02d" % t)
@@ -103,6 +105,21 @@ func _process(_dt: float) -> bool:
 		for pr in s.people:
 			if pr.has("prophet") and pr.z > -6.0:
 				snap("profeta_" + pr.prophet)
+		if not s.swells.is_empty() and s.swells[0].z > -11.0 and cine == "":
+			snap("paso")
+		if s.water > 0.3 and cine == "":
+			snap("agua")
+		if s.fish_t > 0.3 and s.fish_t < 0.6:
+			snap("pez")
+		for pr in s.people:
+			if pr.has("sink") and pr.z > -7.0:
+				snap("hundido")
+		if s.state == "rescue" and s.bind_progress > 0.4:
+			snap("rescate")
+		if s.boss.get("split", false) and s.boss.lane_t < 2.0 and cine == "":
+			snap("legion")
+		if s.state == "won" and main.world._boss_leave > 2.3:
+			snap("manada")
 		if s.jump_t > 0.3 and s.jump_t < 0.5:
 			snap("salto")
 		if cine == "" and not s.giants.is_empty() and s.giants[0].get("wind", 0.0) > 0.0 and s.giants[0].wind < 0.6:

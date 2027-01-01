@@ -196,6 +196,41 @@ func _process(_dt: float) -> bool:
 	main._process(0.016)
 	check(main.screen == "panel", "sin fe aparece la pantalla de oración")
 
+	main.show_intro(6)
+	main.start_play()
+	s = main.sim
+	s.water = 0.5
+	touch(0, Vector2(360, 900), true)
+	check(s.water < 0.5, "un toque en la pantalla saca agua de la barca")
+	main._process(0.016)
+	check(main._water_box.visible, "se ve el agua que hay en la barca")
+	s.boss = {"x": 0.0, "z": Sim.BOSS_Z, "hp": 1.0, "max": 100.0, "t": 0.0, "orb": 9.0, "add": 9.0, "hit": 0.0, "here": true}
+	s._hit_boss(5.0)
+	for i in 200:
+		main._process(0.016)
+	check(s.state == "bind" and s.bind_progress == 1.0, "mantener el dedo llena la barra")
+	touch(0, Vector2(360, 900), false)
+	for i in 60:
+		main._process(0.05)
+	check(s.state == "won" and main.world._calm == 1.0 and main.screen == "panel", "al soltar llega la bonanza y la victoria")
+	main.show_intro(7)
+	check(main.world._calm == 0.0 and not main.world._boat.visible, "el siguiente nivel empieza limpio, sin barca")
+
+	main.show_intro(8)
+	main.start_play()
+	s = main.sim
+	s.boss = {"x": 0.0, "z": Sim.BOSS_Z, "hp": 1.0, "max": 100.0, "t": 0.0, "orb": 9.0, "add": 9.0, "hit": 0.0, "here": true, "split": false}
+	s.quiz_index = 1
+	s._hit_boss(5.0)
+	for i in 12:
+		s.tap()
+	for i in 50:
+		main._process(0.05)
+	check(main.screen == "play" and main.world._pigs.visible_instance_count > 0, "la manada corre al mar antes de la victoria")
+	for i in 60:
+		main._process(0.05)
+	check(main.screen == "panel" and s.healed == 1, "luego aparece la victoria")
+
 	main.show_intro(2)
 	main.start_play()
 	main.sim.angels = 150

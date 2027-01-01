@@ -7,9 +7,26 @@ uniform vec3 side_color : source_color = vec3(0.4, 0.5, 0.25);
 uniform float side_mix = 0.0; // hierba fuera del camino
 uniform float sea = 0.0; // 1: mar a la izquierda
 uniform float paved = 0.0; // 1: losas de piedra
+uniform float ocean = 0.0; // 1: todo es mar
+uniform float swell = 1.0; // altura de las olas
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 varying vec3 wp;
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+varying float crest;
+float sea_h(vec2 p) {
+	return sin(p.y * 0.42 + p.x * 0.17 + TIME * 1.5) * 0.55 + sin(p.y * 0.27 - p.x * 0.33 - TIME * 1.1) * 0.4 + sin(p.x * 0.6 + p.y * 0.8 + TIME * 2.1) * 0.18;
+}
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	crest = 0.0;
+	if (ocean > 0.5) {
+		vec2 p = vec2(wp.x, wp.z - scroll);
+		float a = swell * mix(0.16, 1.5, smoothstep(4.0, 11.0, abs(wp.x))); // casi plano por donde se camina
+		float h = sea_h(p);
+		VERTEX.y += (h - 0.6) * a;
+		crest = h;
+		NORMAL = normalize(vec3((h - sea_h(p + vec2(0.3, 0.0))) * a, 0.3, (h - sea_h(p + vec2(0.0, 0.3))) * a));
+	}
+}
 void fragment() {
 	vec2 p = vec2(wp.x, wp.z - scroll);
 	float big = texture(noise_tex, p * 0.018).r;
@@ -47,6 +64,15 @@ void fragment() {
 		float glint = smoothstep(0.42, 0.52, ripple);
 		c = mix(c * (1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.8, edge))), water, w);
 		EMISSION = vec3(1.0, 0.9, 0.7) * glint * w * 0.35;
+	}
+	if (ocean > 0.5) {
+		float r1 = texture(noise_tex, p * vec2(0.08, 0.13) + vec2(TIME * 0.02, TIME * 0.035)).r;
+		float r2 = texture(noise_tex, p * vec2(0.15, 0.24) - vec2(TIME * 0.03, 0.0)).r;
+		float ripple = r1 * r2;
+		c = mix(shade, sand, clamp(0.3 + crest * 0.4 + (ripple - 0.25) * 1.3, 0.0, 1.0));
+		float foam = smoothstep(0.5, 1.0, crest + (r1 - 0.5) * 1.6) * smoothstep(0.45, 0.62, r2) * swell;
+		c = mix(c, vec3(0.85, 0.92, 0.95), clamp(foam, 0.0, 0.8) * mix(0.4, 1.0, near));
+		EMISSION = sand * smoothstep(0.36, 0.5, ripple) * 0.35 * near;
 	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;

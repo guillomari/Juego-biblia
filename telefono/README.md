@@ -2,7 +2,7 @@
 
 Juego 3D para Android hecho con [Godot 4.8](https://godotengine.org/download).
 
-Mundos listos: **1. El Desierto** y **2. Galilea** (tres niveles cada uno).
+Mundos listos: **1. El Desierto**, **2. Galilea** y **3. El Mar** (tres niveles cada uno).
 
 ## Cómo se juega
 - **Un dedo:** desliza para mover a Jesús. La luz sale sola.
@@ -14,6 +14,8 @@ Mundos listos: **1. El Desierto** y **2. Galilea** (tres niveles cada uno).
 - En Galilea, llama a Pedro, Andrés, Jacobo y Juan. Con ellos puedes echar la **Red** de luz.
 - Recoge la **armadura de Dios** (Efesios 6): espada, escudo, coraza, cinto, calzado y yelmo. Cada pieza protege o da fuerza.
 - Los **gigantes** cierran el paso: esquiva su maza y sus dardos hasta vencerlos.
+- **El Mar.** En la barca: busca el paso entre las olas y toca la pantalla para sacar el agua; para calmar la tormenta, mantén el dedo y suelta. Sobre las aguas: corre hacia Pedro y toca rápido para levantarlo. Legión se reparte entre sombras: el verdadero está donde está el hombre.
+- **Profetas:** Elías (fuego), Daniel (leones) y Jonás (el gran pez) dejan su poder durante el nivel.
 - Algunos enfermos hablan: elige la palabra que Jesús les dijo.
 
 ## Abrirlo en la computadora
@@ -35,7 +37,7 @@ Instala Godot 4.8, pulsa *Importar*, elige `telefono/project.godot` y presiona F
 ```
 godot --headless --path telefono --import
 godot --headless --path telefono -s tests/run_tests.gd        # reglas
-godot --headless --path telefono -s tests/run_tests.gd -- 3   # dificultad de un nivel (1 a 6)
+godot --headless --path telefono -s tests/run_tests.gd -- 3   # dificultad de un nivel (1 a 9)
 godot --headless --path telefono -s tests/run_app_tests.gd
 ```
 

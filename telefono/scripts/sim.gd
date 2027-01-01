@@ -46,6 +46,15 @@ const PRAISE_TIME := 3.0
 const JUMP_TIME := 0.8
 const RING_EVERY := 6.5
 const RING_SPEED := 9.0
+const SWELL_SPEED := 8.0
+const LEAK := 0.016 ## la barca hace agua sola
+const BAIL := 0.055 ## cada toque saca esto
+const SINK_TIME := 9.0
+const FISH_CHARGE := 26.0
+const FISH_TIME := 0.9
+const LANES := [-3.0, -1.0, 1.0, 3.0] ## Legión repartida: solo uno es el verdadero
+const SPLIT_FROM := 0.62
+const SPLIT_TO := 0.38
 const ARMOR := ["cinto", "coraza", "calzado", "escudo", "yelmo", "espada"]
 const CELL_W := 0.6
 const COLS := 18
@@ -53,7 +62,7 @@ const ROWS := 64
 
 var level: Dictionary
 var kids := false ## modo Niños: un dedo, todo más suave
-var state := "run" ## run, quiz, bind, won, lost
+var state := "run" ## run, quiz, bind, rescue, won, lost
 var time := 0.0
 var clock := 0.0 ## guion del nivel; se detiene mientras haya un gigante
 var player_x := 0.0
@@ -102,9 +111,16 @@ var coins: Array[Dictionary] = [] ## ayunos en el camino
 var beasts: Array[Dictionary] = [] ## leones de luz corriendo
 var guard := 0.0 ## segundos en que nada lo daña
 var word := "" ## la palabra que está diciendo
+var water := 0.0 ## 0..1, agua dentro de la barca
+var swells: Array[Dictionary] = [] ## olas altas con un paso {z, x, w}
+var fish := 0.0 ## 0..1, el pez de Jonás
+var fish_t := 0.0
+var fish_x := 0.0
+var holding := false ## hay un dedo en la pantalla
 var rings: Array[float] = [] ## ondas del jefe: posición z
 
 var _next := 0
+var _ready_said := false
 var _asking := {} ## el enfermo que habló
 var _volley := 0.0
 var _slash := 0.0
@@ -144,7 +160,13 @@ func step(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	jump_t = maxf(0.0, jump_t - dt) # también al terminar: nadie queda en el aire
 	if state == "bind":
-		bind_progress = maxf(0.0, bind_progress - 0.16 * dt)
+		if level.get("finish", "") == "hold":
+			_hold(dt)
+		else:
+			bind_progress = maxf(0.0, bind_progress - 0.16 * dt)
+		return
+	if state == "rescue":
+		bind_progress = maxf(0.0, bind_progress - (0.05 if kids else 0.12) * dt)
 		return
 	if state != "run":
 		return
@@ -173,6 +195,8 @@ func step(dt: float) -> void:
 	if has("escudo"):
 		shield = minf(1.0, shield + dt / SHIELD_CHARGE)
 	_spawn()
+	_step_boat(dt)
+	_move_swells(dt)
 	_send_help(dt)
 	_move_gates(dt)
 	_move_people(dt)
@@ -189,6 +213,125 @@ func step(dt: float) -> void:
 		_auto_powers()
 	if state == "run":
 		_check_faith()
+
+
+## La barca: se llena poco a poco y con cada ola; llena, la fe se agota.
+func _step_boat(dt: float) -> void:
+	if not level.get("boat", false):
+		return
+	water = clampf(water + (-0.05 if kids else LEAK) * dt, 0.0, 1.0) # en Niños achican los discípulos
+	if water >= 1.0:
+		faith -= 7.0 * dt
+
+
+func _flood(amount: float) -> void:
+	var before := water
+	water = minf(1.0, water + amount * (0.6 if kids else 1.0))
+	if before < 0.5 and water >= 0.5:
+		_emit("flood")
+
+
+func _move_swells(dt: float) -> void:
+	for i in range(swells.size() - 1, -1, -1):
+		var s := swells[i]
+		s.z += SWELL_SPEED * dt
+		if s.z < 0.0:
+			continue
+		swells.remove_at(i)
+		var hit: bool = absf(player_x - s.x) > s.w and height() < 0.75
+		_emit("swell_hit", {"hit": hit, "x": player_x})
+		if not hit:
+			_add_angels(2)
+		elif level.get("boat", false):
+			_flood(0.4)
+			_hurt(7, 14.0)
+		else:
+			_hurt(8, 18.0)
+
+
+## Un toque en la pantalla: atar, sacar agua o levantar a Pedro, según el momento.
+func tap() -> void:
+	if state == "bind":
+		tap_bind()
+	elif state == "rescue":
+		bind_progress += 0.25 if kids else 0.13
+		_emit("rescue_tap")
+		if bind_progress >= 1.0:
+			_rescued()
+	elif state == "run" and level.get("boat", false) and water > 0.0:
+		water = maxf(0.0, water - BAIL)
+		_emit("bail")
+
+
+func _rescued() -> void:
+	state = "run"
+	bind_progress = 0.0
+	var p := _asking
+	_asking = {}
+	if not "Pedro" in disciples:
+		disciples.append("Pedro")
+	faith = minf(100.0, faith + 25.0)
+	_add_angels(8)
+	net = 1.0
+	_emit("rescued", {"x": p.x, "z": p.z, "name": "Pedro"})
+
+
+## Reprender la tempestad: mantener el dedo hasta llenar y soltar.
+func _hold(dt: float) -> void:
+	if holding:
+		bind_progress = minf(1.0, bind_progress + dt * (0.6 if kids else 0.38))
+		if bind_progress >= 1.0 and not _ready_said:
+			_ready_said = true
+			_emit("calm_ready")
+	elif bind_progress >= 1.0:
+		_win()
+	else:
+		bind_progress = maxf(0.0, bind_progress - 0.5 * dt)
+
+
+## Jonás: un gran pez salta de lado a lado y se traga lo que haya delante.
+func use_fish() -> bool:
+	if state != "run" or fish < 1.0:
+		return false
+	fish = 0.0
+	fish_t = FISH_TIME
+	fish_x = player_x
+	_emit("fish")
+	return true
+
+
+func _splash() -> void:
+	_emit("splash")
+	for i in range(ex.size() - 1, -1, -1):
+		if ez[i] > -17.0 and ez[i] < -3.0:
+			cast_out += 1
+			_emit("pop", {"x": ex[i], "z": ez[i], "bad": false})
+			_remove_enemy(i)
+	for i in range(giants.size() - 1, -1, -1):
+		if giants[i].z > -20.0:
+			_hit_giant(i, giants[i].max * 0.18)
+	if boss.get("here", false):
+		_hit_boss(boss.max * 0.05)
+
+
+## Medio ancho en que la luz alcanza al jefe.
+func boss_w() -> float:
+	return 0.95 if boss.get("split", false) else 2.3
+
+
+func _step_split(dt: float) -> void:
+	boss.lane_t -= dt
+	if boss.hp <= boss.max * SPLIT_TO:
+		boss.split = false
+		boss.t = asin(clampf(boss.x / 2.3, -1.0, 1.0)) / 0.8 # sigue desde donde está
+		_emit("unsplit")
+	elif boss.lane_t <= 0.0:
+		boss.lane_t = 5.0 if kids else 3.4
+		var was: int = boss.lane
+		while boss.lane == was:
+			boss.lane = _rng.randi() % LANES.size()
+		_emit("shuffle")
+	boss.x = move_toward(boss.x, LANES[boss.lane], 9.0 * dt)
 
 
 func has(piece: String) -> bool:
@@ -250,7 +393,7 @@ func cast_net() -> bool:
 				cast_out += 1
 				_emit("pop", {"x": ex[i], "z": ez[i], "bad": false})
 				_remove_enemy(i)
-	if not boss.is_empty() and boss.here and absf(boss.x - player_x) < width + 2.0:
+	if not boss.is_empty() and boss.here and absf(boss.x - player_x) < width + boss_w() - 0.3:
 		_hit_boss(boss.max * 0.05)
 	for i in range(giants.size() - 1, -1, -1):
 		if giants[i].z > -NET_REACH - 2.0 and absf(giants[i].x - player_x) < width + 0.8:
@@ -260,7 +403,7 @@ func cast_net() -> bool:
 
 ## En modo Niños los poderes salen solos, de uno en uno, cuando hacen falta.
 func _auto_powers() -> void:
-	if state != "run" or not beasts.is_empty() or _fire_t > 0.0 or word != "":
+	if state != "run" or not beasts.is_empty() or _fire_t > 0.0 or fish_t > 0.0 or word != "":
 		return
 	var big: bool = boss.get("here", false)
 	for g in giants:
@@ -274,6 +417,8 @@ func _auto_powers() -> void:
 		use_fire()
 	elif lions >= 1.0:
 		use_lions()
+	elif fish >= 1.0:
+		use_fish()
 	elif fasts >= FASTS and big:
 		use_fast()
 
@@ -340,6 +485,12 @@ func _step_prophets(dt: float) -> void:
 		fire = minf(1.0, fire + dt / FIRE_CHARGE)
 	if "daniel" in prophets:
 		lions = minf(1.0, lions + dt / LION_CHARGE)
+	if "jonas" in prophets:
+		fish = minf(1.0, fish + dt / FISH_CHARGE)
+	if fish_t > 0.0:
+		fish_t -= dt
+		if fish_t <= 0.0:
+			_splash()
 	if _fire_t > 0.0:
 		_fire_t -= dt
 		if _fire_t <= 0.0:
@@ -359,6 +510,8 @@ func _step_prophets(dt: float) -> void:
 		if boss.get("here", false) and b.z < boss.z + 1.0 and not b.boss:
 			b.boss = true
 			_hit_boss(boss.max * 0.035)
+			if state != "run":
+				return # al vencerlo ya se retiraron los leones
 		if b.z < -28.0 or b.boss:
 			beasts.remove_at(i)
 		if state != "run":
@@ -441,17 +594,21 @@ func height() -> float:
 
 
 func tap_bind() -> void:
-	if state != "bind":
+	if state != "bind" or level.get("finish", "") == "hold":
 		return
 	bind_progress += 0.2 if kids else 0.085
 	_emit("bind_tap")
 	if bind_progress >= 1.0:
 		bind_progress = 1.0
-		state = "won"
-		cast_out += 1
-		if level.get("captive", false):
-			healed += 1
-		_emit("won")
+		_win()
+
+
+func _win() -> void:
+	state = "won"
+	cast_out += 1
+	if level.get("captive", false):
+		healed += 1
+	_emit("won")
 
 
 static func gate_is_good(op: Array) -> bool:
@@ -486,6 +643,22 @@ func _spawn() -> void:
 					"done": e.get("done", ""), "say": e.get("say", "j_fe"), "call": e.has("call"), "ask": e.get("ask", {})})
 			"prophet":
 				people.append({"x": e.x, "z": SPAWN_Z, "healed": false, "name": Levels.PROPHETS[e.who].name, "call": true, "prophet": e.who, "ask": {}})
+			"swell": # en Niños el paso es mucho más ancho
+				swells.append({"z": SPAWN_Z, "x": e.x, "w": 2.1 if kids else e.w})
+				_emit("swell")
+			"crest": # de lado a lado: se salta; en Niños no hay salto y se abre un paso
+				if kids:
+					swells.append({"z": SPAWN_Z, "x": e.x, "w": 2.1})
+				else:
+					rings.append(SPAWN_Z)
+				_emit("crest")
+			"sink":
+				disciples.erase("Pedro")
+				for i in range(people.size() - 1, -1, -1):
+					if people[i].name == "Pedro":
+						people.remove_at(i)
+				people.append({"x": e.x, "z": -34.0, "healed": false, "name": "Pedro", "call": true, "sink": 0.0, "ask": {}})
+				_emit("sink")
 			"boss":
 				var b: Dictionary = level.boss
 				boss = {"x": 0.0, "z": SPAWN_Z, "hp": b.hp * _ease(), "max": b.hp * _ease(), "ring": 4.0, "t": 0.0, "orb": b.orb_every, "add": 5.0, "hit": 0.0, "here": false}
@@ -554,6 +727,22 @@ func _move_people(dt: float) -> void:
 	for i in range(people.size() - 1, -1, -1):
 		var p := people[i]
 		p.z += SCROLL * dt
+		if p.has("sink"):
+			p.sink = minf(1.0, p.sink + dt / SINK_TIME)
+			if absf(p.z) < 1.6 and absf(p.x - player_x) < (2.5 if kids else 1.7):
+				people.remove_at(i)
+				_asking = p
+				state = "rescue"
+				bind_progress = 0.0
+				orbs.clear()
+				_emit("rescue")
+				return
+			if p.z > 4.0: # no se le abandona: vuelve a pedir ayuda
+				p.z = -30.0
+				p.sink = 0.3
+				faith -= 4.0 if kids else 12.0
+				_emit("sink")
+			continue
 		if absf(p.z) < 1.4 and absf(p.x - player_x) < (2.5 if kids else 2.0 if p.get("call", false) else 1.5):
 			people.remove_at(i)
 			if not p.get("ask", {}).is_empty():
@@ -582,6 +771,8 @@ func _heal(p: Dictionary) -> void:
 		prophets.append(p.prophet)
 		if p.prophet == "elias":
 			fire = 0.9 if kids else 1.0 # en Niños sale solo: que acabe antes la escena
+		elif p.prophet == "jonas":
+			fish = 0.9 if kids else 1.0
 		else:
 			lions = 0.9 if kids else 1.0
 		_add_angels(3)
@@ -762,7 +953,7 @@ func _move_slashes(dt: float) -> void:
 		for k in range(giants.size() - 1, -1, -1):
 			if giants[k].z <= z0 + GIANT_SPEED * dt and giants[k].z > s.z and absf(giants[k].x - s.x) < SLASH_W + 0.9:
 				_hit_giant(k, _cut(2.0))
-		if not boss.is_empty() and boss.z <= z0 and boss.z > s.z and absf(boss.x - s.x) < SLASH_W + 2.0:
+		if not boss.is_empty() and boss.z <= z0 and boss.z > s.z and absf(boss.x - s.x) < SLASH_W + boss_w() - 0.3:
 			_hit_boss(_cut(2.0))
 			if state != "run":
 				return # _hit_boss ya vació los tajos o abrió una pregunta
@@ -781,6 +972,9 @@ func _hurt(cost_angels: int, cost_faith: float) -> void:
 	if kids:
 		cost_angels = ceili(cost_angels * 0.5)
 		cost_faith *= 0.4
+	else:
+		cost_angels = ceili(cost_angels * level.get("hard", 1.0))
+		cost_faith *= level.get("hard", 1.0)
 	if has("cinto"): # lo que no llega a un ángel entero se acumula
 		_debt += cost_angels * 0.6
 		cost_angels = int(_debt + 0.001)
@@ -889,7 +1083,7 @@ func _move_shots(dt: float) -> void:
 			if d > 0.0 and z1 <= giants[k].z + 0.6 and z0 > giants[k].z - 1.0 and absf(x - giants[k].x) < 1.3:
 				_hit_giant(k, d)
 				d = 0.0
-		if d > 0.0 and not boss.is_empty() and z1 <= boss.z + 0.8 and absf(x - boss.x) < 2.3:
+		if d > 0.0 and not boss.is_empty() and z1 <= boss.z + 0.8 and absf(x - boss.x) < boss_w():
 			_hit_boss(d)
 			if state == "bind":
 				return # _hit_boss ya vació todo
@@ -936,6 +1130,12 @@ func _hit_boss(d: float) -> void:
 			if state == "run":
 				_ask(level.quiz[quiz_index])
 			return
+	if level.boss.get("split", false) and not boss.has("split") and boss.hp <= boss.max * SPLIT_FROM:
+		boss.split = true
+		boss.lane = 0 if player_x > 0.0 else 3
+		boss.lane_t = 4.0
+		orbs.clear()
+		_emit("split")
 	if boss.hp <= 0.0 and state == "run":
 		boss.hp = 0.0
 		state = "bind"
@@ -943,6 +1143,8 @@ func _hit_boss(d: float) -> void:
 		rings.clear()
 		slashes.clear()
 		beasts.clear()
+		swells.clear()
+		fish_t = 0.0
 		_fire_t = 0.0
 		for i in ex.size():
 			_emit("pop", {"x": ex[i], "z": ez[i], "bad": false})
@@ -964,7 +1166,16 @@ func _move_boss(dt: float) -> void:
 			_emit("boss_here")
 		return
 	boss.t += dt
-	boss.x = sin(boss.t * 0.8) * 2.3
+	if boss.get("split", false):
+		_step_split(dt)
+	else:
+		boss.x = lerpf(boss.x, sin(boss.t * 0.8) * 2.3, 1.0 - exp(-8.0 * dt))
+	if level.boss.has("swell_every"):
+		boss.swell = boss.get("swell", 3.0) - dt
+		if boss.swell <= 0.0 and rings.is_empty(): # nunca las dos olas a la vez
+			boss.swell = level.boss.swell_every * (1.6 if kids else 1.0)
+			swells.append({"z": BOSS_Z - 3.0, "x": clampf(player_x + (3.2 if player_x < 0.0 else -3.2), -2.8, 2.8), "w": 2.1 if kids else 1.25})
+			_emit("swell")
 	boss.orb -= dt
 	if boss.orb <= 0.0:
 		boss.orb = level.boss.orb_every
@@ -979,7 +1190,7 @@ func _move_boss(dt: float) -> void:
 		_wave(level.boss.minions / (2 if kids else 1), boss.x, 1.6, BOSS_Z - 1.0)
 	if not kids:
 		boss.ring = boss.get("ring", RING_EVERY) - dt
-		if boss.ring <= 0.0:
+		if boss.ring <= 0.0 and swells.is_empty():
 			boss.ring = RING_EVERY
 			rings.append(BOSS_Z)
 			_emit("ring")
@@ -996,6 +1207,8 @@ func _move_rings(dt: float) -> void:
 			var hit := height() < 0.3
 			_emit("ring_hit", {"hit": hit})
 			if hit:
+				if level.get("boat", false):
+					_flood(0.25)
 				_hurt(10, 22.0)
 
 

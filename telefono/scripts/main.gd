@@ -21,6 +21,8 @@ var _ui := Control.new()
 var _hud := Control.new()
 var _panel: Control
 var _faith := ProgressBar.new()
+var _water_box := VBoxContainer.new()
+var _water := ProgressBar.new()
 var _boss_box := VBoxContainer.new()
 var _boss_bar := ProgressBar.new()
 var _boss_name := Label.new()
@@ -94,7 +96,7 @@ func show_title() -> void:
 	for w in Levels.WORLDS.size():
 		_button(tabs, Levels.WORLDS[w].name, func() -> void:
 			_world = w
-			show_title(), w == _world)
+			show_title(), w == _world).add_theme_font_size_override("font_size", 29)
 	var newest := Progress.unlocked_in(_world)
 	for k in Levels.PER_WORLD:
 		var i := _world * Levels.PER_WORLD + k
@@ -154,7 +156,7 @@ func show_credits() -> void:
 	var box := _open_panel()
 	_text(box, "Créditos", 52, GOLD, TITLE_FONT)
 	_text(box, "Textos bíblicos: Reina-Valera 1909, dominio público.", 31)
-	_text(box, "Los ejércitos de ángeles, los demonios en multitud, las sanidades en el desierto, la red de luz, los gigantes, Jesús vestido con las piezas de la armadura y los espíritus con nombre propio son una representación creativa. También se reúnen en un mismo nivel sanidades de distintos momentos. El relato está en Mateo 4 y 8, Marcos 1 y 2, y Lucas 4 y 13; la armadura de Dios, en Efesios 6. «Te ato, y te echo fuera» se inspira en Mateo 12:28-29, «En mi nombre se doblará toda rodilla» en Filipenses 2:10 y «Al abismo serás arrojado» en Apocalipsis 20:3; no son citas textuales. Jesús dice en la batalla versículos de Salmos, Isaías y los Evangelios, algunos abreviados. Los profetas Elías (2 Reyes 1:10) y Daniel (Daniel 6:22), que aquí acompañan a Jesús, los leones de luz y las monedas de ayuno son simbólicos; los 21 ayunos recuerdan Daniel 10:2-13, y el superpoder, Mateo 17:21. En los Evangelios Jesús no permitió pedir fuego contra personas (Lucas 9:54-55): en el juego solo cae sobre demonios.", 29)
+	_text(box, "Los ejércitos de ángeles, los demonios en multitud, las sanidades en el desierto, la red de luz, los gigantes, Jesús vestido con las piezas de la armadura y los espíritus con nombre propio son una representación creativa. También se reúnen en un mismo nivel sanidades de distintos momentos. El relato está en Mateo 4 y 8, Marcos 1, 2, 4 y 5, Mateo 14, y Lucas 4 y 13; la armadura de Dios, en Efesios 6. «Te ato, y te echo fuera» se inspira en Mateo 12:28-29, «En mi nombre se doblará toda rodilla» en Filipenses 2:10 y «Al abismo serás arrojado» en Apocalipsis 20:3; no son citas textuales. Jesús dice en la batalla versículos de Salmos, Isaías y los Evangelios, algunos abreviados. Los profetas Elías (2 Reyes 1:10) y Daniel (Daniel 6:22), que aquí acompañan a Jesús, los leones de luz y las monedas de ayuno son simbólicos; los 21 ayunos recuerdan Daniel 10:2-13, y el superpoder, Mateo 17:21. En el mar, los Evangelios hablan de viento y olas, no de un monstruo: Leviatán (Isaías 27:1), el Espíritu del Viento Contrario y el pez de Jonás (Jonás 2:1) representan la lucha. Legión repartida entre varias sombras también es una licencia; lo demás sigue Marcos 5. En los Evangelios Jesús no permitió pedir fuego contra personas (Lucas 9:54-55): en el juego solo cae sobre demonios.", 29)
 	_text(box, "Las voces son generadas por inteligencia artificial (ElevenLabs).", 31)
 	_text(box, "Hecho con Godot Engine (licencia MIT). Tipografías Cinzel y Alegreya Sans (licencia OFL).", 31)
 	_button(box, "Volver", show_title, true)
@@ -183,7 +185,8 @@ func start_play() -> void:
 	won_wait = false
 	_hud.visible = true
 	sound.music(sim.level.get("music", "battle"))
-	hint(["Desliza el dedo para mover a Jesús", "Acércate a los enfermos para sanarlos", "Responde al tentador con la Palabra", "Acércate a los pescadores para llamarlos", "Los discípulos echan la red de luz", "Libera al hombre cautivo"][level_index], 4.5)
+	hint(sim.level.hint, 4.5)
+	sound.say(sim.level.get("say_start", ""))
 
 
 func show_pause() -> void:
@@ -286,6 +289,7 @@ func _process(dt: float) -> void:
 	var playing := screen == "play"
 	if playing:
 		_keyboard(dt)
+		sim.holding = not _fingers.is_empty()
 		if world.slow > 0.0:
 			sim.step(dt * world.slow)
 	# también fuera de "play": responder a una tentación emite eventos
@@ -296,7 +300,7 @@ func _process(dt: float) -> void:
 		_react(e)
 	if screen != "pause":
 		world.update(dt, playing or screen == "title")
-	if won_wait and world.boss_gone():
+	if won_wait and world.end_shown():
 		won_wait = false
 		show_won()
 	_refresh_hud(dt)
@@ -320,7 +324,7 @@ func _react(e: Dictionary) -> void:
 			sound.play("heal", -2.0)
 			_float("%s sigue a Jesús" % e.name, GOLD)
 			if sim.disciples.size() == 1:
-				sound.say("j_venid")
+				sound.say(sim.level.get("say_call", "j_venid"))
 			if sim.disciples.size() == 1:
 				hint("Los discípulos echan la red de luz" if sim.kids else "Toca Red: los discípulos echan la red de luz", 5.0)
 		"net":
@@ -433,15 +437,64 @@ func _react(e: Dictionary) -> void:
 			sound.play("gate_bad")
 		"bind":
 			sound.play("boss", -6.0)
-			hint("«¡Te ato!»  Toca rápido la pantalla", 99.0)
-			sound.say("j_ato")
+			if sim.level.get("finish", "") == "hold":
+				hint("Mantén el dedo en la pantalla y luego suelta", 99.0)
+			else:
+				hint("«¡Te ato!»  Toca rápido la pantalla", 99.0)
+				sound.say(sim.level.get("say_bind", "j_ato"))
 		"bind_tap":
 			sound.play("tap", -5.0, 0.03, 1.0 + sim.bind_progress * 0.6)
 		"won":
 			sound.play("win")
-			hint({"j_echo": "«¡Y te echo fuera!»", "j_vete_corto": "«¡Vete, Satanás!»"}.get(sim.level.say_cast, "«¡Enmudece, y sal de él!»"), 2.2)
+			hint({"j_echo": "«¡Y te echo fuera!»", "j_vete_corto": "«¡Vete, Satanás!»", "j_calla": "«¡Calla, enmudece!»", "j_sal": "«¡Sal de este hombre!»"}.get(sim.level.say_cast, "«¡Enmudece, y sal de él!»"), 2.2)
 			sound.say(sim.level.say_cast)
 			won_wait = true
+		"calm_ready":
+			sound.play("gate_good")
+			hint("¡Suelta ahora!", 99.0)
+		"swell":
+			sound.play("boom", -12.0, 0.05, 0.5)
+			hint("Busca el paso entre las olas", 1.8)
+		"crest":
+			sound.play("boom", -12.0, 0.05, 0.5)
+			hint("Busca el paso entre las olas" if sim.kids else "¡Viene una ola! Sáltala al llegar", 2.4)
+		"swell_hit":
+			if e.hit:
+				sound.play("boom", -2.0, 0.05, 0.8)
+			else:
+				sound.play("gate_good", -8.0)
+				_float("¡Bien!  +2 ángeles", GOLD)
+		"flood":
+			sound.play("gate_bad")
+			hint("Los discípulos sacan el agua" if sim.kids else "¡Entra agua! Toca la pantalla para sacarla", 2.6)
+		"bail":
+			sound.play("net", -14.0, 0.03, 1.8)
+		"sink":
+			sound.say("q_salvame")
+			hint("¡Pedro se hunde! Corre hacia él", 3.5)
+		"rescue":
+			sound.play("heal", -4.0)
+			hint("¡Toca rápido para levantarlo!", 99.0)
+		"rescue_tap":
+			sound.play("tap", -5.0, 0.03, 1.0 + sim.bind_progress * 0.6)
+		"rescued":
+			sound.play("heal")
+			sound.say("j_dudaste")
+			_float("¡Pedro está a salvo!", GOLD)
+			hint("+Fe  +8 ángeles", 2.5)
+		"fish":
+			sound.say_soft("e_jonas")
+			_float("¡El gran pez!", World.POWER)
+		"splash":
+			sound.play("boom", 0.0, 0.05, 0.6)
+		"split":
+			sound.play("boss")
+			sound.say("j_nombre")
+			sound.say("l_legion", true)
+			hint("«Legión me llamo; porque somos muchos»\nBusca al hombre: ahí está el verdadero", 5.0)
+		"unsplit":
+			sound.play("boss", -3.0)
+			hint("¡Ya no puede esconderse!", 2.2)
 		"lost":
 			show_lost()
 
@@ -474,7 +527,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.pressed:
 			_fingers[e.index] = e.position
 			_swipe[e.index] = [e.position, _clock]
-			sim.tap_bind()
+			sim.tap()
 		else:
 			_fingers.erase(e.index)
 	elif e is InputEventScreenDrag and _fingers.has(e.index):
@@ -551,6 +604,15 @@ func _build_hud() -> void:
 	left.add_child(fl)
 	_bar(_faith, GOLD, 22)
 	left.add_child(_faith)
+	_water_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_child(_water_box)
+	var wl := Label.new()
+	wl.text = "Agua en la barca"
+	_style(wl, 26, CREAM, BOLD_FONT)
+	_water_box.add_child(wl)
+	_bar(_water, World.POWER, 18)
+	_water.max_value = 1.0
+	_water_box.add_child(_water)
 	_style(_count, 40, CREAM, BOLD_FONT)
 	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_count.custom_minimum_size.x = 210
@@ -576,6 +638,7 @@ func _build_hud() -> void:
 	_power("Alabar", 0.0, 1.0, func() -> void: sim.start_praise(), func() -> float: return sim.praise, func() -> bool: return true)
 	_power("Ayuno", 0.0, 2.0, func() -> void: sim.use_fast(), func() -> float: return float(sim.fasts) / Sim.FASTS, func() -> bool: return sim.fasts >= Sim.FASTS)
 	_power("Fuego", 1.0, 1.0, func() -> void: sim.use_fire(), func() -> float: return sim.fire, func() -> bool: return "elias" in sim.prophets)
+	_power("Pez", 1.0, 2.0, func() -> void: sim.use_fish(), func() -> float: return sim.fish, func() -> bool: return "jonas" in sim.prophets)
 	_power("Leones", 1.0, 2.0, func() -> void: sim.use_lions(), func() -> float: return sim.lions, func() -> bool: return "daniel" in sim.prophets)
 
 	_style(_hint, 40, CREAM, BOLD_FONT)
@@ -639,6 +702,9 @@ func _refresh_hud(dt: float) -> void:
 	_faith.value = lerpf(_faith.value, sim.faith, 1.0 - exp(-10.0 * dt))
 	_count.text = "%d ángel%s" % [sim.angels, "" if sim.angels == 1 else "es"]
 	_armor_row.refresh(sim)
+	_water_box.visible = sim.level.get("boat", false)
+	_water.value = lerpf(_water.value, sim.water, 1.0 - exp(-10.0 * dt))
+	_water_box.modulate = Color(1.0, 0.55, 0.5) if sim.water > 0.7 and fmod(_clock, 0.8) < 0.4 else Color.WHITE
 	_boss_box.visible = (not sim.boss.is_empty() and sim.state != "won") or not sim.giants.is_empty()
 	if not sim.giants.is_empty():
 		var names := PackedStringArray()
@@ -660,7 +726,7 @@ func _refresh_hud(dt: float) -> void:
 		p.b.disabled = v < 1.0 or not world._cine.is_empty() # durante una escena el efecto no se vería
 		p.bar.visible = p.b.visible and v < 1.0
 		p.bar.value = v
-	_bind_bar.visible = sim.state == "bind"
+	_bind_bar.visible = sim.state in ["bind", "rescue"]
 	_bind_bar.value = sim.bind_progress
 	_hurt_flash.color.a = move_toward(_hurt_flash.color.a, 0.0, dt * 0.9)
 	_hint.modulate.a = clampf((_hint_until - _clock) * 3.0, 0.0, 1.0)

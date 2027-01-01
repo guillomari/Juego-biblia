@@ -12,7 +12,11 @@ static func gate_score(s: Sim, op: Array) -> float:
 ## Puerta buena, persona cercana, esquivar orbes, buscar la multitud.
 static func act(s: Sim) -> void:
 	if s.state == "bind":
-		s.tap_bind()
+		s.holding = s.bind_progress < 1.0
+		s.tap()
+		return
+	if s.state == "rescue":
+		s.tap()
 		return
 	if s.state == "quiz":
 		s.answer(true)
@@ -41,6 +45,11 @@ static func act(s: Sim) -> void:
 	for p in s.pickups:
 		if p.z > -9.0 and p.z < 1.0:
 			x = p.x
+	for w in s.swells:
+		if w.z > -14.0:
+			x = w.x
+	if s.level.get("boat", false) and s.water > 0.3 and not s.kids:
+		s.tap()
 	if not s.orbs.is_empty() and s.orbs[0].t > 0.35:
 		var pick := x
 		var cost := 1e9
@@ -63,7 +72,7 @@ static func act(s: Sim) -> void:
 	if s.kids:
 		return
 	if giant or best > -12.0 or s.boss.get("here", false):
-		if not s.use_fast() and not s.use_fire():
+		if not s.use_fast() and not s.use_fire() and not s.use_fish():
 			s.use_lions()
 	for r in s.rings:
 		if r > -4.0:

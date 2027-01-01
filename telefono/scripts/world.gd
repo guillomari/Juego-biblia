@@ -15,17 +15,29 @@ const THEMES := {
 		"sand": Color(0.72, 0.55, 0.38), "shade": Color(0.44, 0.3, 0.22), "rock": Color(0.45, 0.38, 0.28), "dir": Vector3(-34, 40, 0), "side": Color(0.5, 0.46, 0.25)},
 	"synagogue": {"scene": "synagogue", "sky": Color(0.2, 0.12, 0.09), "top": Color(0.05, 0.03, 0.05), "sun": Color(1.0, 0.8, 0.55), "sun_e": 0.95, "amb": Color(0.62, 0.48, 0.42), "amb_e": 0.55,
 		"sand": Color(0.74, 0.63, 0.49), "shade": Color(0.42, 0.33, 0.26), "rock": Color(0.4, 0.3, 0.25), "dir": Vector3(-58, 24, 0)},
+	"storm": {"scene": "sea", "sky": Color(0.3, 0.38, 0.44), "top": Color(0.07, 0.1, 0.15), "sun": Color(0.78, 0.88, 1.0), "sun_e": 0.85, "amb": Color(0.5, 0.6, 0.68), "amb_e": 0.6,
+		"sand": Color(0.22, 0.46, 0.5), "shade": Color(0.03, 0.12, 0.18), "rock": Color(0.24, 0.27, 0.3), "dir": Vector3(-50, 30, 0), "swell": 1.0, "rain": 1.0},
+	"deep": {"scene": "sea", "sky": Color(0.2, 0.28, 0.48), "top": Color(0.02, 0.04, 0.12), "sun": Color(0.72, 0.82, 1.0), "sun_e": 1.0, "amb": Color(0.42, 0.5, 0.8), "amb_e": 0.6,
+		"sand": Color(0.2, 0.4, 0.62), "shade": Color(0.02, 0.07, 0.2), "rock": Color(0.2, 0.22, 0.32), "dir": Vector3(-42, -26, 0), "swell": 0.7},
+	"calm": {"sky": Color(0.98, 0.8, 0.58), "top": Color(0.34, 0.58, 0.84), "sun": Color(1.0, 0.9, 0.7), "sun_e": 1.15, "amb": Color(0.7, 0.74, 0.8), "amb_e": 0.55,
+		"sand": Color(0.34, 0.66, 0.7), "shade": Color(0.06, 0.3, 0.42)},
+	"tombs": {"scene": "tombs", "sky": Color(0.72, 0.5, 0.46), "top": Color(0.2, 0.17, 0.3), "sun": Color(1.0, 0.76, 0.58), "sun_e": 1.05, "amb": Color(0.55, 0.48, 0.6), "amb_e": 0.5,
+		"sand": Color(0.6, 0.5, 0.42), "shade": Color(0.33, 0.25, 0.23), "rock": Color(0.46, 0.38, 0.36), "dir": Vector3(-38, 44, 0), "side": Color(0.34, 0.33, 0.24)},
 }
 const DISCIPLES := ["Pedro", "Andrés", "Jacobo", "Juan"]
 const CAPTIVE_KIND := 1
+const PROPHET_KIND := {"elias": 7, "daniel": 8, "jonas": 9}
 const GOOD := Color(1.0, 0.76, 0.25)
 const POWER := Color(0.35, 0.75, 1.0)
 const BAD := Color(0.75, 0.12, 0.3)
 const GATE_NAMES := {"add+": "Oración", "add-": "Temor", "mul+": "Palabra", "mul-": "Duda", "pow+": "Ayuno"}
 const PUFFS := 220
+const STATIC_PART := 0.0
 const GIANTS := {"Potestad": 0, "Gobernador de tinieblas": 1, "Principado": 2, "Malicia espiritual": 3}
 const GIANT_SIZE := 2.15
-const BOSS_SIZES := [4.6, 4.4, 5.9, 4.3, 4.7, 4.8]
+const BOSS_SIZES := [4.6, 4.4, 5.9, 4.3, 4.7, 4.8, 6.2, 5.2, 5.6]
+const PIGS := 46
+const CALM := "calm" ## a esto cambia el mar cuando obedece
 const LOOP := 82.0 ## largo del decorado, que se repite
 
 var sim: Sim
@@ -37,6 +49,20 @@ var _env := Environment.new()
 var _sky_mat := ProceduralSkyMaterial.new()
 var _sun := DirectionalLight3D.new()
 var _ground_mat := ShaderMaterial.new()
+var _sea := false
+var _calm := 0.0
+var _deck := 0.0 ## altura del piso de la barca
+var _boat: MeshInstance3D
+var _escort: MeshInstance3D ## el barco de los discípulos, a lo lejos
+var _bilge: MeshInstance3D ## el agua que entra
+var _rain: MeshInstance3D
+var _whale: MeshInstance3D
+var _surf: Array[Node3D] = []
+var _decoys: Array[MeshInstance3D] = []
+var _pigs: MultiMesh
+var _bolts: Array[MeshInstance3D] = []
+var _bolt_t := 2.0
+var _demon_meshes: Array[ArrayMesh] = []
 var _rock_mat := StandardMaterial3D.new()
 var _scenery := {} ## escena -> lista de {mm, node, items}
 var _scene := ""
@@ -91,6 +117,7 @@ var _look := Vector3(0, 0, -6)
 var _shake := 0.0
 var _clock := 0.0
 var _boss_leave := 0.0
+var _split := 0.0
 var _captive_free := false
 var _label_font: Font = preload("res://fonts/cinzel-700.woff2")
 
@@ -257,7 +284,7 @@ func _ready() -> void:
 		add_child(a)
 		_slash_nodes.append(a)
 
-	for k in 6:
+	for k in 9:
 		_boss_meshes.append(MeshFactory.boss(k))
 	var bm := _crowd_mat(1.4, 0.5)
 	bm.set_shader_parameter("rim", Color(1.0, 0.25, 0.15, 0.7))
@@ -289,7 +316,8 @@ func _ready() -> void:
 	var dm := _crowd_mat(0.74, 0.4)
 	dm.set_shader_parameter("rim", Color(1.0, 0.3, 0.12, 0.55))
 	dm.set_shader_parameter("pace", 13.0)
-	_demons = _multi(MeshFactory.demon(), dm, Sim.MAX_ENEMIES)
+	_demon_meshes = [MeshFactory.demon(), MeshFactory.demon(true)]
+	_demons = _multi(_demon_meshes[0], dm, Sim.MAX_ENEMIES)
 	var am := _crowd_mat(1.2, 0.5)
 	am.set_shader_parameter("rim", Color(0.7, 0.85, 1.0, 0.7))
 	am.set_shader_parameter("pace", 8.0)
@@ -303,6 +331,8 @@ func _ready() -> void:
 	# profetas: Elías con manto de pelo y cinto de cuero; Daniel con ropa de la corte
 	_people.append(_multi(MeshFactory.person(Color(0.4, 0.27, 0.15), Color(0.62, 0.42, 0.2), Color(0.7, 0.68, 0.64), true), _crowd_mat(1.36, 0.5), 8))
 	_people.append(_multi(MeshFactory.person(Color(0.38, 0.2, 0.5), Color(0.95, 0.76, 0.3), Color(0.16, 0.1, 0.07), true), _crowd_mat(1.36, 0.5), 8))
+	_people.append(_multi(MeshFactory.person(Color(0.34, 0.5, 0.5), Color(0.78, 0.72, 0.58), Color(0.5, 0.48, 0.44), true), _crowd_mat(1.36, 0.5), 8)) # Jonás
+	_build_sea()
 	var coin := CylinderMesh.new()
 	coin.top_radius = 0.42
 	coin.bottom_radius = 0.42
@@ -366,6 +396,232 @@ func _ready() -> void:
 	_glows = _multi(gq, _glow_mat(), PUFFS, true)
 
 
+func _build_sea() -> void:
+	var wood := _still_mat()
+	_boat = MeshInstance3D.new()
+	_boat.mesh = MeshFactory.boat(false)
+	_boat.scale = Vector3(1.9, 1.35, 1.75)
+	_escort = MeshInstance3D.new()
+	_escort.mesh = MeshFactory.boat()
+	_escort.scale = Vector3.ONE * 1.5
+	for b in [_boat, _escort]:
+		b.material_override = wood
+		add_child(b)
+	_bilge = MeshInstance3D.new()
+	var pool := CylinderMesh.new()
+	pool.top_radius = 1.0
+	pool.bottom_radius = 0.9
+	pool.height = 0.06
+	_bilge.mesh = pool
+	_bilge.material_override = _flat(Color(0.35, 0.68, 0.78, 0.75))
+	_bilge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_bilge)
+	_rain = MeshInstance3D.new()
+	_rain.mesh = MeshFactory.rain()
+	var rm := ShaderMaterial.new()
+	rm.shader = preload("res://shaders/rain.gdshader")
+	_rain.material_override = rm
+	_rain.custom_aabb = AABB(Vector3(-20, -2, -40), Vector3(40, 30, 60))
+	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_rain)
+	_whale = MeshInstance3D.new()
+	_whale.mesh = MeshFactory.whale()
+	_whale.material_override = wood
+	_whale.scale = Vector3.ONE * 2.7
+	_whale.visible = false
+	add_child(_whale)
+	var wall := MeshFactory.surf()
+	var wm := StandardMaterial3D.new()
+	wm.vertex_color_use_as_albedo = true
+	wm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wm.roughness = 0.5
+	for i in 7: # dos tramos y, entre ellos, la luz que marca el paso
+		var root := Node3D.new()
+		for k in 2:
+			var w := MeshInstance3D.new()
+			w.mesh = wall
+			w.material_override = wm
+			w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(w)
+		var path := _glow_quad(1.0, Color(0.55, 1.0, 0.75, 0.75))
+		path.rotation.x = -PI / 2
+		path.position.y = 0.12
+		root.add_child(path)
+		root.visible = false
+		add_child(root)
+		_surf.append(root)
+	for i in 3:
+		var d := MeshInstance3D.new()
+		var m := _crowd_mat(1.4, 0.5)
+		m.set_shader_parameter("rim", Color(0.5, 0.3, 0.9, 0.9))
+		m.set_shader_parameter("flash", Color(0.1, 0.04, 0.2, 0.5))
+		m.set_shader_parameter("pace", 2.6)
+		m.set_shader_parameter("walk", 0.45)
+		m.set_shader_parameter("glow", 0.5)
+		d.material_override = m
+		d.visible = false
+		add_child(d)
+		_decoys.append(d)
+	var pm := _crowd_mat(1.0, 0.34)
+	pm.set_shader_parameter("pace", 19.0)
+	_pigs = _multi(MeshFactory.pig(), pm, PIGS)
+	for i in 2:
+		var b := MeshInstance3D.new()
+		var f := MeshFactory.new()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = i + 5
+		var at := Vector3(0, 34, 0)
+		var path := [at]
+		while at.y > 3.0:
+			at += Vector3(rng.randf_range(-3.0, 3.0), -rng.randf_range(3.0, 5.0), 0)
+			path.append(at)
+		var radii := []
+		for k in path.size():
+			radii.append(lerpf(0.3, 0.05, k / (path.size() - 1.0)))
+		b.mesh = f.tube(path, radii, Color.WHITE, STATIC_PART, 4).build()
+		b.material_override = _flat(Color(0.8, 0.88, 1.0, 0.0))
+		b.material_override.disable_fog = true
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(b)
+		_bolts.append(b)
+
+
+func _start_sea(t: Dictionary) -> void:
+	_sea = _scene == "sea"
+	_calm = 0.0
+	_bolt_t = 3.0
+	_deck = 0.62 if sim.level.get("boat", false) else 0.0
+	_boat.visible = _deck > 0.0
+	_bilge.visible = false
+	_escort.visible = sim.level.get("escort", false)
+	_rain.visible = t.has("rain")
+	_ground_mat.set_shader_parameter("ocean", 1.0 if _sea else 0.0)
+	_ground_mat.set_shader_parameter("swell", t.get("swell", 1.0))
+	for mm in [_demons, _twins[_demons][0]]:
+		mm.mesh = _demon_meshes[1 if _sea else 0]
+	for d in _decoys:
+		d.mesh = _boss.mesh
+		d.visible = false
+
+
+func _update_sea(dt: float) -> void:
+	var t: Dictionary = THEMES[sim.level.theme]
+	if _sea and sim.state == "won" and _calm < 1.0: # «y fué hecha grande bonanza»
+		_calm = minf(1.0, _calm + dt / 2.2)
+		var c: Dictionary = THEMES[CALM]
+		_sky_mat.sky_top_color = t.top.lerp(c.top, _calm)
+		for k in ["sky_horizon_color", "ground_horizon_color", "ground_bottom_color"]:
+			_sky_mat.set(k, t.sky.lerp(c.sky, _calm))
+		_env.fog_light_color = t.sky.lerp(c.sky, _calm)
+		_env.ambient_light_color = t.amb.lerp(c.amb, _calm)
+		_sun.light_color = t.sun.lerp(c.sun, _calm)
+		_sun.light_energy = lerpf(t.sun_e, c.sun_e, _calm)
+		_ground_mat.set_shader_parameter("sand", t.sand.lerp(c.sand, _calm))
+		_ground_mat.set_shader_parameter("shade", t.shade.lerp(c.shade, _calm))
+		_ground_mat.set_shader_parameter("swell", lerpf(t.get("swell", 1.0), 0.08, _calm))
+	var rough := 1.0 - _calm
+	if _boat.visible:
+		_deck = 0.62 + sin(_clock * 1.7) * 0.1 * rough - sim.water * 0.16
+		var turn := clampf(sim.target_x - sim.player_x, -1.5, 1.5)
+		_boat.position = Vector3(sim.player_x, _deck - 0.62 + sim.height() * 1.9, 0.75)
+		_boat.rotation = Vector3(sin(_clock * 1.7 + 0.8) * 0.05 * rough - sim.height() * 0.1, lerpf(_boat.rotation.y, -turn * 0.3, 1.0 - exp(-8.0 * dt)), sin(_clock * 1.3) * 0.06 * rough)
+		_bilge.visible = sim.water > 0.04 and sim.state != "won"
+		_bilge.position = _boat.position + Vector3(0, 0.34 + sim.water * 0.42, 0.1)
+		_bilge.scale = Vector3(1.05 + sim.water * 0.15, 1.0, 2.5)
+		_bilge.rotation.y = _boat.rotation.y
+		if fmod(_clock, 0.12) < dt and sim.state == "run":
+			for s in [-1.0, 1.0]:
+				_puff(Vector3(sim.player_x + s * 1.1, 0.15, -1.6), Color(0.8, 0.92, 1.0), 0.7, 0.6, Vector3(s * 1.6, 0.9, 2.5))
+	elif _sea and fmod(_clock, 0.25) < dt and sim.jump_t <= 0.0 and sim.state == "run": # cada paso deja un brillo en el agua
+		_puff(Vector3(sim.player_x, 0.08, 0.2), Color(0.5, 0.8, 1.0), 1.5, 0.7, Vector3(0, 0.05, 2.2))
+	if _escort.visible:
+		var near := sim.state == "won" and boss_gone()
+		var goal := Vector3(3.6, 0.0, 3.4) if near else Vector3(7.6, 0.0, -13.0)
+		_escort.position = _escort.position.lerp(goal, 1.0 - exp(-1.2 * dt))
+		_escort.position.y = sin(_clock * 1.5) * 0.3 * rough - 0.15
+		_escort.rotation = Vector3(sin(_clock * 1.5 + 0.9) * 0.12 * rough, 0.5, sin(_clock * 1.1) * 0.13 * rough)
+	if _rain.visible:
+		_rain.position.x = sim.player_x * 0.5
+		_rain.material_override.set_shader_parameter("amount", rough)
+		_rain.visible = rough > 0.02
+		_bolt_t -= dt
+		for i in _bolts.size(): # relámpagos a lo lejos, sin destellos en toda la pantalla
+			_bolts[i].material_override.albedo_color.a = clampf(_bolt_t, 0.0, 0.35) / 0.35 * 0.8 * rough if _bolt_t < 0.35 and i == int(_clock) % 2 else 0.0
+		if _bolt_t <= 0.0:
+			_bolt_t = randf_range(4.0, 8.0)
+			for b in _bolts:
+				b.position = Vector3(randf_range(-26, 26), 0, -62)
+	elif _bolts[0].material_override.albedo_color.a > 0.0:
+		for b in _bolts:
+			b.material_override.albedo_color.a = 0.0
+	_whale.visible = sim.fish_t > 0.0
+	if _whale.visible:
+		var f := 1.0 - sim.fish_t / Sim.FISH_TIME
+		_whale.position = Vector3(lerpf(-11.0, 11.0, f), sin(f * PI) * 6.0 - 1.5, -9.0)
+		_whale.rotation.z = cos(f * PI) * 0.85
+		if randf() < 0.8:
+			_puff(_whale.position + Vector3(randf_range(-1, 1), -0.8, 1), Color(0.75, 0.9, 1.0), 1.1, 0.6, Vector3(randf_range(-2, 2), -2.0, 0))
+	# olas altas con paso y olas de lado a lado
+	var n := 0
+	if _cine.is_empty() or _cine.k == "heal":
+		for s in sim.swells:
+			if n < _surf.size():
+				_place_surf(n, s.z, s.x, s.w, 2.3)
+				n += 1
+		if _sea:
+			for z in sim.rings:
+				if n < _surf.size():
+					_place_surf(n, z, 0.0, 0.0, 1.25)
+					n += 1
+	while n < _surf.size():
+		_surf[n].visible = false
+		n += 1
+	_update_pigs(dt)
+
+
+func _place_surf(i: int, z: float, x: float, w: float, tall: float) -> void:
+	var root := _surf[i]
+	root.visible = true
+	root.position.z = z
+	var h := tall * clampf((z + 46.0) / 8.0, 0.1, 1.0)
+	for k in 2:
+		var wall: MeshInstance3D = root.get_child(k)
+		var edge := x + (w + 0.35) * (1.0 if k else -1.0) if w > 0.0 else 0.0
+		wall.position = Vector3(edge if k else -9.0, sin(_clock * 6.0 + k) * 0.05, 0)
+		wall.scale = Vector3((9.0 - edge) if k else (edge + 9.0), h, 1.3)
+	var path: MeshInstance3D = root.get_child(2)
+	path.visible = w > 0.0
+	path.position.x = x
+	path.scale = Vector3(w * 3.0, 5.0, 1.0)
+
+
+## La manada corre del monte al mar y cae por el despeñadero.
+func _update_pigs(_dt: float) -> void:
+	_pigs = _swap(_pigs)
+	var on: bool = sim.level.get("finish", "") == "pigs" and sim.state == "won" and _boss_leave > 0.9 and _boss_leave < end_time() + 1.0
+	_pigs.visible_instance_count = PIGS if on else 0
+	if not on:
+		return
+	for i in PIGS:
+		var go := (_boss_leave - 0.9) * (8.5 + (i % 5) * 0.5) - (i / 6) * 1.0 - 1.0
+		var p := Vector3(11.0 - go, 0, -7.0 - (i % 6) * 1.15 - sin(i * 1.7) * 0.5)
+		var drop := maxf(0.0, -6.4 - p.x)
+		p.y = absf(sin(_clock * 9.0 + i)) * 0.16 - drop * drop * 0.35
+		if drop > 2.0 and drop < 2.5:
+			_puff(Vector3(p.x, 0.1, p.z), Color(0.85, 0.94, 1.0), 1.3, 0.7, Vector3(randf_range(-1, 1), 3.0, 0))
+		_pigs.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(-minf(drop, 2.0) * 0.5, PI / 2, 0)).scaled(Vector3.ONE * 1.35), p))
+		_pigs.set_instance_custom_data(i, Color(i * 0.37, 0, 0, 0))
+
+
+func end_time() -> float:
+	return 4.6 if sim.level.get("finish", "") == "pigs" else 1.6
+
+
+## La pantalla de victoria espera a que termine la escena.
+func end_shown() -> bool:
+	return _boss_leave > end_time()
+
+
 func start(s: Sim) -> void:
 	sim = s
 	var t: Dictionary = THEMES[s.level.theme]
@@ -385,7 +641,7 @@ func start(s: Sim) -> void:
 	_scene = t.get("scene", "desert")
 	_ground_mat.set_shader_parameter("side_color", t.get("side", t.sand))
 	_ground_mat.set_shader_parameter("side_mix", 0.85 if t.has("side") else 0.0)
-	_ground_mat.set_shader_parameter("sea", 1.0 if _scene == "shore" else 0.0)
+	_ground_mat.set_shader_parameter("sea", 1.0 if _scene in ["shore", "tombs"] else 0.0)
 	_ground_mat.set_shader_parameter("paved", 1.0 if _scene == "synagogue" else 0.0)
 	for k in _scenery:
 		for g in _scenery[k]:
@@ -393,8 +649,11 @@ func start(s: Sim) -> void:
 	_net.visible = false
 	_net_t = 1.0
 	_boss.mesh = _boss_meshes[s.level.boss.kind]
+	_start_sea(t)
 	_boss.visible = false
 	_boss_leave = 0.0
+	_split = 0.0
+	_boss.rotation = Vector3.ZERO
 	_captive_free = false
 	for c in _chains:
 		c.visible = false
@@ -425,6 +684,7 @@ func update(dt: float, moving: bool) -> void:
 		_scroll += Sim.SCROLL * dt * slow
 	_ground_mat.set_shader_parameter("scroll", _scroll)
 	_update_scenery()
+	_update_sea(dt)
 	_update_net(dt)
 	_update_jesus(dt, walking)
 	_update_crowds(dt)
@@ -479,11 +739,40 @@ func on_event(e: Dictionary) -> void:
 		"prophet":
 			for i in 40:
 				_puff(Vector3(e.x, 0.2, e.z), Color(1.0, 0.85, 0.5), randf_range(0.3, 0.9), randf_range(0.8, 1.8), Vector3(randf_range(-1.4, 1.4), randf_range(1.0, 4.0), randf_range(-1.4, 1.4)))
-			_followers.append({"p": Vector3(e.x, 0, e.z), "kind": 7 if e.who == "elias" else 8})
+			_followers.append({"p": Vector3(e.x, 0, e.z), "kind": PROPHET_KIND[e.who]})
 			_cine = {"k": "heal", "t": 0.0, "d": 1.9, "p": Vector3(e.x, 0, e.z)}
 		"coin":
 			for i in 5:
 				_puff(Vector3(sim.player_x + randf_range(-0.5, 0.5), 1.0, -0.4), Color(1.0, 0.85, 0.35), randf_range(0.2, 0.5), 0.5, Vector3(randf_range(-1, 1), randf_range(1.5, 3.5), 0))
+		"rescue":
+			_shake = 0.15
+		"rescued":
+			for i in 40:
+				_puff(Vector3(e.x, 0.2, e.z), Color(0.8, 0.95, 1.0) if i % 2 else Color(1.0, 0.88, 0.55), randf_range(0.3, 0.9), randf_range(0.8, 1.6), Vector3(randf_range(-1.6, 1.6), randf_range(1.0, 4.0), randf_range(-1.6, 1.6)))
+			_followers.append({"p": Vector3(e.x, 0, e.z), "kind": 3})
+			_cine = {"k": "heal", "t": 0.0, "d": 2.2, "p": Vector3(e.x, 0, e.z)}
+		"sink":
+			for i in range(_followers.size() - 1, -1, -1):
+				if _followers[i].kind == 3:
+					_followers.remove_at(i)
+		"swell_hit":
+			if e.hit:
+				_shake = 0.5
+			for i in 26 if e.hit else 8:
+				_puff(Vector3(e.x + randf_range(-1.6, 1.6), randf_range(0.2, 1.6), 0.2), Color(0.8, 0.93, 1.0), randf_range(0.5, 1.4), randf_range(0.4, 0.9), Vector3(randf_range(-3, 3), randf_range(1, 5), randf_range(-1, 3)))
+		"bail":
+			for s in [-1.0, 1.0]:
+				for i in 3:
+					_puff(Vector3(sim.player_x + s * 0.9, 1.3, randf_range(0, 2)), Color(0.7, 0.9, 1.0), randf_range(0.4, 0.8), 0.6, Vector3(s * randf_range(2, 4), randf_range(1.5, 3.0), 0))
+		"splash":
+			_shake = 0.6
+			for i in 90:
+				_puff(Vector3(randf_range(-4.5, 4.5), 0.2, randf_range(-16.0, -3.0)), Color(0.75, 0.92, 1.0), randf_range(0.8, 2.2), randf_range(0.5, 1.2), Vector3(randf_range(-2, 2), randf_range(2, 8), randf_range(-1, 2)))
+		"split", "shuffle", "unsplit":
+			_shake = 0.25
+			for x in Sim.LANES:
+				for i in 10:
+					_puff(Vector3(x + randf_range(-0.8, 0.8), randf_range(0.2, 3.5), sim.boss.z), Color(0.35, 0.1, 0.45), randf_range(0.8, 1.9), randf_range(0.4, 0.9), Vector3(randf_range(-1.5, 1.5), randf_range(0, 2), 0))
 		"fire":
 			for i in 70: # llueve fuego
 				_puff(Vector3(e.x + randf_range(-2.6, 2.6), randf_range(4.0, 13.0), e.z + randf_range(-2.0, 2.0)), Color(1.0, randf_range(0.3, 0.7), 0.1), randf_range(1.0, 2.4), randf_range(0.8, 1.1), Vector3(0, -15.0, 0))
@@ -579,6 +868,14 @@ func _crowd_mat(shoulder: float, hip: float) -> ShaderMaterial:
 	m.shader = preload("res://shaders/crowd.gdshader")
 	m.set_shader_parameter("shoulder", shoulder)
 	m.set_shader_parameter("hip", hip)
+	return m
+
+
+func _still_mat() -> ShaderMaterial:
+	var m := _crowd_mat(1.0, 0.5)
+	m.set_shader_parameter("walk", 0.0)
+	m.set_shader_parameter("rim", Color(1, 1, 1, 0.0))
+	m.set_shader_parameter("glow", 1.7)
 	return m
 
 
@@ -680,6 +977,8 @@ func _build_ground() -> void:
 	var g := MeshInstance3D.new()
 	var p := PlaneMesh.new()
 	p.size = Vector2(120, 130)
+	p.subdivide_width = 79 # para que el mar tenga olas
+	p.subdivide_depth = 86
 	g.mesh = p
 	g.position.z = -45
 	g.material_override = _ground_mat
@@ -690,10 +989,7 @@ func _build_scenery() -> void:
 	_rock_mat.vertex_color_use_as_albedo = true
 	_rock_mat.roughness = 1.0
 	_rock_mat.metallic_specular = 0.0
-	var flat := _crowd_mat(1.0, 0.5)
-	flat.set_shader_parameter("walk", 0.0)
-	flat.set_shader_parameter("rim", Color(1, 1, 1, 0.0))
-	flat.set_shader_parameter("glow", 1.7)
+	var flat := _still_mat()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 40
 	var rocks: Array[ArrayMesh] = []
@@ -747,6 +1043,16 @@ func _build_scenery() -> void:
 	put.call("synagogue", MeshFactory.wall(), flat, 20, 0, 9.0, 9.0, 1.0, 1.0, true, 1.2)
 	put.call("synagogue", MeshFactory.lamp(), flat, 18, 0, 4.7, 4.8, 1.0, 1.1)
 	put.call("synagogue", jars, flat, 8, 0, 6.9, 7.3, 0.9, 1.2)
+	put.call("sea", rocks[0], _rock_mat, 9, 0, 9.0, 15.0, 1.2, 2.6, false, 0.9, -0.5)
+	put.call("sea", rocks[1], _rock_mat, 12, 0, 36.0, 48.0, 9.0, 14.0, false, 0.5)
+	put.call("sea", rocks[2], _rock_mat, 7, 0, 6.5, 8.0, 0.5, 0.9, false, 0.8, -0.3)
+	put.call("tombs", MeshFactory.tomb(), flat, 9, 1, 8.0, 9.2, 1.0, 1.25, true)
+	put.call("tombs", rocks[1], _rock_mat, 16, 1, 12.5, 17.0, 4.0, 7.0, false, 1.3)
+	put.call("tombs", rocks[0], _rock_mat, 14, 1, 24.0, 30.0, 9.0, 13.0, false, 1.1)
+	put.call("tombs", rocks[2], _rock_mat, 22, 1, 5.0, 6.2, 0.25, 0.6)
+	put.call("tombs", rocks[2], _rock_mat, 16, -1, 5.2, 6.4, 0.3, 0.7, false, 0.8)
+	put.call("tombs", rocks[1], _rock_mat, 12, -1, 38.0, 46.0, 9.0, 14.0, false, 0.6)
+	put.call("tombs", MeshFactory.dead_tree(), flat, 9, 1, 5.6, 7.0, 0.9, 1.4)
 
 
 func _add_scenery(scene: String, mesh: Mesh, mat: Material, items: Array) -> void:
@@ -800,7 +1106,7 @@ func _update_net(dt: float) -> void:
 
 func _update_jesus(dt: float, walking: bool) -> void:
 	_jesus.position.x = sim.player_x
-	_jesus.position.y = sim.height() * 1.9
+	_jesus.position.y = sim.height() * 1.9 + _deck
 	_pray_glow.visible = sim.praying > 0.0
 	_pray_glow.material_override.albedo_color.a = 0.5 + sin(_clock * 6.0) * 0.15
 	_jesus_mat.set_shader_parameter("walk", move_toward(_jesus_mat.get_shader_parameter("walk") if _jesus_mat.get_shader_parameter("walk") != null else 1.0, 1.0 if walking else 0.12, dt * 4.0))
@@ -854,10 +1160,10 @@ func _update_crowds(dt: float) -> void:
 	for i in n:
 		var ph := sim.ephase[i]
 		var s := (0.88 + ph * 0.28) * sim.esize[i]
-		var p := Vector3(sim.ex[i], 0, sim.ez[i])
+		var p := Vector3(sim.ex[i], 0.75 + sin(_clock * 4.0 + ph * TAU) * 0.22 if _sea else 0.0, sim.ez[i]) # sobre el mar vuelan
 		_demons.set_instance_transform(i, Transform3D(flip.scaled(Vector3(s, s, s)), p))
 		_demons.set_instance_custom_data(i, Color(ph, 0, 0, 0))
-		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(0.95 * sim.esize[i], 1, 0.8 * sim.esize[i])), p + Vector3(0, 0.03, 0)))
+		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(0.95 * sim.esize[i], 1, 0.8 * sim.esize[i])), Vector3(p.x, 0.03, p.z)))
 		blob += 1
 
 	while _angel_pos.size() < sim.angels:
@@ -874,7 +1180,7 @@ func _update_crowds(dt: float) -> void:
 		var goal := Vector2(clampf(sim.player_x + cos(a) * r, -4.6, 4.6), 0.55 + sin(a) * r * 0.85 + back)
 		_angel_pos[i] = _angel_pos[i].lerp(goal, 1.0 - exp(-(5.0 + (i % 5)) * dt))
 		var ph := fposmod(i * 0.618, 1.0)
-		var p := Vector3(_angel_pos[i].x, 0.28 + sin(_clock * 2.2 + ph * TAU) * 0.1 + sim.height() * 1.6, _angel_pos[i].y)
+		var p := Vector3(_angel_pos[i].x, 0.28 + _deck * 1.3 + sin(_clock * 2.2 + ph * TAU) * 0.1 + sim.height() * 1.6, _angel_pos[i].y)
 		_angels.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * angel_size), p))
 		_angels.set_instance_custom_data(i, Color(ph, 0, 0, 0))
 		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(0.9, 1, 0.8)), Vector3(p.x, 0.03, p.z)))
@@ -887,7 +1193,7 @@ func _update_crowds(dt: float) -> void:
 		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(3.6, 1, 3.0)), Vector3(g.x, 0.04, g.z)))
 		blob += 1
 
-	var counts := [0, 0, 0, 0, 0, 0, 0, 0, 0]
+	var counts := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 	var place := func(k: int, t: Transform3D, custom: Color) -> void:
 		if counts[k] < 8:
 			_people[k].set_instance_transform(counts[k], t)
@@ -905,11 +1211,25 @@ func _update_crowds(dt: float) -> void:
 		if pr.get("call", false):
 			var yaw := atan2(-(sim.player_x - pr.x), pr.z)
 			if pr.has("prophet"):
-				place.call(7 if pr.prophet == "elias" else 8, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * 1.25), Vector3(pr.x, 0, pr.z)), Color(0, 0, 0, 0))
+				place.call(PROPHET_KIND[pr.prophet], Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * 1.25), Vector3(pr.x, 0, pr.z)), Color(0, 0, 0, 0))
 				_place_mat(bed, pr, false)
 				bed += 1
 				top = 2.9
+			elif pr.has("sink"): # hundido hasta el pecho y con los brazos en alto
+				var deep: float = -0.55 - pr.sink * 0.65 + sin(_clock * 3.0) * 0.08
+				if sim.state == "rescue":
+					deep = lerpf(-0.9, 0.0, sim.bind_progress)
+				place.call(3, Transform3D(Basis.from_euler(Vector3(0, yaw, sin(_clock * 5.0) * 0.1)).scaled(Vector3.ONE * 1.25), Vector3(pr.x, deep, pr.z)), Color(0, 0, 2.6 + sin(_clock * 8.0) * 0.3, 0))
+				_place_mat(bed, pr, false)
+				bed += 1
+				top = 2.3
+				who = "¡Pedro!"
+				if randf() < 0.3:
+					_puff(Vector3(pr.x + randf_range(-0.7, 0.7), 0.1, pr.z), Color(0.8, 0.93, 1.0), 0.6, 0.5, Vector3(randf_range(-1, 1), 2.0, 0))
 			else:
+				if _sea: # camina sobre el agua, en un círculo de luz
+					_place_mat(bed, pr, false)
+					bed += 1
 				place.call(3 + DISCIPLES.find(who), Transform3D(Basis(Vector3.UP, yaw), Vector3(pr.x, 0, pr.z)), Color(0, 0, 0, 0))
 				top = 2.45
 		elif who in ["Paralítico", "Suegra de Pedro"]:
@@ -941,13 +1261,15 @@ func _update_crowds(dt: float) -> void:
 	_lift = lerpf(_lift, 2.4 if all_up else 0.0, 1.0 - exp(-6.0 * dt))
 	for i in _followers.size():
 		var fo := _followers[i]
-		var goal := Vector3(clampf(sim.player_x + (-1.0 if i % 2 else 1.0) * 0.85, -4.2, 4.2), 0, 1.3 + (i / 2) * 1.0)
+		var goal := Vector3(clampf(sim.player_x + (-1.0 if i % 2 else 1.0) * (0.55 if _deck > 0.0 else 0.85), -4.2, 4.2), _deck, (0.95 if _deck > 0.0 else 1.3) + (i / 2) * (0.75 if _deck > 0.0 else 1.0))
 		var greeting: bool = _cine.get("k") == "heal" and i == _followers.size() - 1
 		if greeting:
 			goal = fo.p
 		fo.p = fo.p.lerp(goal, 1.0 - exp(-3.0 * dt))
+		if _deck > 0.0 and not greeting: # en la barca nadie se queda atrás
+			fo.p.x = lerpf(fo.p.x, goal.x, 1.0 - exp(-30.0 * dt))
 		place.call(fo.kind, Transform3D(Basis(Vector3.UP, atan2(-(sim.player_x - fo.p.x), fo.p.z)) if greeting else Basis.IDENTITY, fo.p + Vector3(0, sim.height() * 1.9, 0)), Color(i * 0.37, 0, _lift, 0)) # saltan, oran y alaban con Jesús
-		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(1.0, 1, 0.9)), fo.p + Vector3(0, 0.03, 0)))
+		_blobs.set_instance_transform(blob, Transform3D(Basis.from_scale(Vector3(1.0, 1, 0.9)), Vector3(fo.p.x, fo.p.y + 0.03, fo.p.z)))
 		blob += 1
 	if sim.level.get("captive", false) and not sim.boss.is_empty() and not _captive_free:
 		var bp := _boss.position if _boss_leave == 0.0 else Vector3(sim.boss.x, 0, sim.boss.z)
@@ -978,7 +1300,7 @@ func _place_mat(i: int, pr: Dictionary, lying: bool) -> void:
 
 func _update_gifts() -> void:
 	_coins = _swap(_coins)
-	var n := mini(sim.coins.size(), 48) if not _cine.get("k") in ["armor", "word", "giant"] else 0
+	var n := mini(sim.coins.size(), 48) if _cine.is_empty() and sim.state == "run" else 0 # no tapan las escenas de cerca
 	_coins.visible_instance_count = n
 	for i in n:
 		var c := sim.coins[i]
@@ -994,7 +1316,7 @@ func _update_gifts() -> void:
 func _update_rings() -> void:
 	for i in _ring_nodes.size():
 		var n := _ring_nodes[i]
-		n.visible = i < sim.rings.size() and _cine.is_empty()
+		n.visible = i < sim.rings.size() and _cine.is_empty() and not _sea
 		if n.visible:
 			n.position = Vector3(0, 0, sim.rings[i])
 			n.scale.y = 1.0 + sin(_clock * 20.0) * 0.25
@@ -1069,7 +1391,25 @@ func _update_boss(dt: float) -> void:
 	_boss.visible = _boss_leave < 1.6
 	var size: float = BOSS_SIZES[k]
 	_boss.scale = Vector3.ONE * size
-	_boss.position = Vector3(sim.boss.x, 0, sim.boss.z)
+	_split = lerpf(_split, 1.0 if sim.boss.get("split", false) else 0.0, 1.0 - exp(-7.0 * dt))
+	size *= lerpf(1.0, 0.5, _split)
+	_boss.scale = Vector3.ONE * size
+	_boss.position = Vector3(sim.boss.x, (-0.5 - sin(_clock * 1.6) * 0.35) if k == 6 else 0.0, sim.boss.z)
+	if k == 6: # el cuello se mece y embiste
+		_boss.rotation.z = sin(_clock * 1.1) * 0.08
+		_boss.rotation.x = -0.06 + sin(_clock * 1.9) * 0.06
+	var free := 0
+	for x in Sim.LANES: # las sombras ocupan los otros lugares
+		if sim.boss.get("split", false) and sim.state == "run" and free < _decoys.size() and x != Sim.LANES[sim.boss.lane]:
+			var d := _decoys[free]
+			d.visible = true
+			d.scale = Vector3.ONE * size
+			d.rotation.y = PI
+			d.position = Vector3(x, 0, sim.boss.z - 0.3)
+			free += 1
+	while free < _decoys.size():
+		_decoys[free].visible = false
+		free += 1
 	_boss.rotation.y = PI
 	_boss_mats[0].set_shader_parameter("flash", Color(1.0, 0.75, 0.4, 0.06 if sim.state != "run" else sim.boss.hit * 0.22))
 	if sim.state == "bind" or sim.state == "won":
@@ -1104,7 +1444,7 @@ func _update_giants(dt: float) -> void:
 		var mesh := _giant_meshes[GIANTS.get(g.name, 0)]
 		if node.mesh != mesh:
 			node.mesh = mesh
-		node.position = Vector3(g.x, 0, g.z)
+		node.position = Vector3(g.x, -1.1 if _sea else 0.0, g.z) # en el mar, con el agua a las rodillas
 		var m: ShaderMaterial = node.material_override
 		m.set_shader_parameter("flash", Color(1.0, 0.75, 0.4, g.hit * 0.25))
 		var up := 0.4
@@ -1289,13 +1629,13 @@ func _update_camera(dt: float) -> void:
 			slow = 0.0
 		elif _cine.k == "armor":
 			var a: float = 0.5 - _cine.t * 0.45
-			eye = Vector3(px + sin(a) * 3.3, 1.75, -cos(a) * 3.6)
-			look = Vector3(px, 1.2, 0)
+			eye = Vector3(px + sin(a) * 3.3, 1.75 + _deck * 1.6, -cos(a) * 3.6)
+			look = Vector3(px, 1.2 + _deck, 0)
 			slow = 0.0
 		elif _cine.k == "word": # de frente y desde abajo, casi detenido
 			var a: float = 0.55 - _cine.t * 0.3
-			eye = Vector3(px + sin(a) * 4.0, 1.15, -cos(a) * 4.2)
-			look = Vector3(px, 1.55, 0)
+			eye = Vector3(px + sin(a) * 4.0, 1.15 + _deck * 1.9, -cos(a) * 4.2)
+			look = Vector3(px, 1.55 + _deck * 0.9, 0)
 			slow = 0.06
 		elif _cine.k == "giant":
 			var g: Vector3 = _cine.p
@@ -1303,12 +1643,20 @@ func _update_camera(dt: float) -> void:
 			look = g + Vector3(0, 3.1, 0)
 			slow = 0.0
 		else:
-			eye = Vector3(sim.boss.x + 3.5 - _cine.t, 1.6 + _cine.t * 0.8, sim.boss.z + 15.0 + maxf(0.0, _boss.scale.y - 4.4) * 3.0)
-			look = Vector3(sim.boss.x, 7.0, sim.boss.z)
+			eye = Vector3(sim.boss.x + 3.5 - _cine.t, 1.6 + _cine.t * (2.2 if sim.level.boss.kind == 6 else 0.8), sim.boss.z + 15.0 + maxf(0.0, _boss.scale.y - 4.4) * 3.0)
+			look = Vector3(sim.boss.x, 8.6 if sim.level.boss.kind == 6 else 7.0, sim.boss.z)
 			slow = 0.0
 		speed = 7.0
 		if _cine.t >= _cine.d:
 			_cine = {}
+	elif sim.state == "rescue":
+		var p := Vector3(sim._asking.x, 0, sim._asking.z)
+		eye = Vector3((p.x + px) * 0.5 + 1.6, 2.1, -5.2)
+		look = Vector3((p.x + px) * 0.5, 0.75, 0.0)
+	elif sim.level.get("finish", "") == "pigs" and sim.state == "won" and boss_gone() and not end_shown():
+		eye = Vector3(1.5, 6.0, 5.5)
+		look = Vector3(-3.0, 0.0, -11.0)
+		speed = 3.0
 	elif sim.state == "bind" or (sim.state == "won" and not boss_gone()):
 		eye = Vector3(sim.boss.x * 0.5, 5.0, sim.boss.z + 16.0 + maxf(0.0, _boss.scale.y - 4.4) * 4.5)
 		look = Vector3(sim.boss.x, 5.6, sim.boss.z)
@@ -1316,7 +1664,7 @@ func _update_camera(dt: float) -> void:
 	elif sim.state == "won":
 		var a := _clock * 0.25
 		eye = Vector3(px + sin(a) * 1.4, 1.9, -5.6)
-		look = Vector3(px, 0.35, 0.4)
+		look = Vector3(px, 0.35 + _deck, 0.4)
 		speed = 3.0
 	elif sim.state == "quiz" and not sim._asking.is_empty():
 		var p := Vector3(sim._asking.x, 0, sim._asking.z)

@@ -23,7 +23,7 @@ func play(i: int, mode: int, rng_seed := 7, fps := 60.0, quiet := false, kids :=
 	var peak := 0
 	var min_faith := 100.0
 	for n in 60 * 240:
-		if mode == 1 or (mode >= 2 and (n % (72 if mode == 2 else 120) == 0 or s.state == "quiz" or (s.state == "bind" and n % 10 == 0))):
+		if mode == 1 or (mode >= 2 and (n % (72 if mode == 2 else 120) == 0 or s.state == "quiz" or (s.state in ["bind", "rescue"] and n % 10 == 0))):
 			Bot.act(s)
 		elif mode == 0 and s.state in ["bind", "quiz"]:
 			break
@@ -48,6 +48,102 @@ func _initialize() -> void:
 		difficulty(int(args[0]) - 1)
 	print("%d fallos" % fails)
 	quit(1 if fails else 0)
+
+
+func sea(extra := {}, kids_mode := false) -> Sim:
+	var l := {"events": [], "quiz": [], "boss": Levels.ALL[8].boss}
+	l.merge(extra)
+	var s := Sim.new(l, 7, kids_mode)
+	s._coin_t = 999.0
+	s._word_cool = 999.0
+	return s
+
+
+func run(s: Sim, seconds: float) -> void:
+	for i in int(seconds * 60.0):
+		s.step(1.0 / 60.0)
+
+
+func sea_rules() -> void:
+	var s := sea({"boat": true})
+	s.angels = 40
+	s.swells.append({"z": -4.0, "x": 2.5, "w": 1.2})
+	run(s, 1.0)
+	check(s.water > 0.38 and s.angels < 40, "la ola fuera del paso mete agua y cuesta ángeles")
+	for i in 20:
+		s.tap()
+	check(s.water == 0.0, "tocando se saca toda el agua, sin bajar de cero")
+	s.swells.append({"z": -4.0, "x": 2.5, "w": 1.2})
+	s.set_target(2.5)
+	var had := s.angels
+	run(s, 1.0)
+	check(s.angels == had + 2, "por el paso no hay daño y llegan dos ángeles")
+	s.water = 1.0
+	run(s, 2.0)
+	check(s.faith < 90.0, "la barca llena agota la fe")
+	s = sea({"boat": true}, true)
+	s.water = 0.8
+	run(s, 17.0)
+	check(s.water == 0.0 and s.state == "run", "en Niños el agua sale sola")
+
+	s = sea()
+	s.disciples.assign(["Pedro"])
+	s.level.events = [{"t": 0.0, "k": "sink", "x": 3.0}]
+	s.set_target(-3.0)
+	run(s, 8.9)
+	check(s.people.size() == 1 and s.people[0].z < -20.0 and s.faith < 100.0, "si no se llega a Pedro, vuelve a pedir ayuda")
+	s.set_target(3.0)
+	run(s, 8.0)
+	check(s.state == "rescue" and s.disciples.is_empty(), "al llegar junto a Pedro empieza el rescate")
+	for i in 9:
+		s.tap()
+	check(s.state == "run" and s.disciples.size() == 1 and s.people.is_empty() and s._asking.is_empty(), "Pedro queda a salvo y el camino sigue")
+
+	s = sea({"finish": "hold"})
+	s.state = "bind"
+	s.tap()
+	check(s.bind_progress == 0.0, "para la tormenta no sirve tocar rápido")
+	s.holding = true
+	run(s, 1.0)
+	s.holding = false
+	run(s, 1.0)
+	check(s.state == "bind" and s.bind_progress == 0.0, "soltar antes de tiempo no basta")
+	s.holding = true
+	run(s, 4.0)
+	check(s.state == "bind" and s.bind_progress == 1.0, "espera a que se suelte el dedo")
+	s.holding = false
+	run(s, 0.1)
+	check(s.state == "won", "al soltar, la tormenta obedece")
+
+	s = sea({"finish": "pigs"})
+	s.level.events = [{"t": 0.0, "k": "boss"}]
+	s.set_target(3.4)
+	run(s, 8.0)
+	s._hit_boss(s.boss.hp - s.boss.max * 0.6)
+	check(s.boss.get("split", false) and s.boss_w() < 1.0, "Legión se reparte al perder fuerza")
+	s.boss.lane_t = 99.0
+	s.boss.orb = 99.0
+	s.boss.ring = 99.0
+	s.boss.add = 99.0
+	run(s, 2.0)
+	var hp: float = s.boss.hp
+	run(s, 1.0)
+	check(s.boss.hp == hp, "la luz no daña a las sombras")
+	s.set_target(s.boss.x)
+	run(s, 2.0)
+	check(s.boss.hp < hp, "frente al verdadero sí lo alcanza")
+	s._hit_boss(s.boss.hp - s.boss.max * 0.37)
+	run(s, 0.1)
+	check(not s.boss.split and s.boss_w() > 2.0, "después ya no puede esconderse")
+
+	s = sea()
+	s.prophets.assign(["jonas"])
+	s.fish = 1.0
+	s._wave(100, 0.0, 3.0, -7.0)
+	var crowd := s.ex.size()
+	check(s.use_fish(), "Jonás llama al gran pez")
+	run(s, 1.0)
+	check(s.ex.size() < crowd * 0.4 and s.fish < 0.1, "el pez se traga a la multitud y descansa")
 
 
 func difficulty(i: int) -> void:
@@ -358,6 +454,14 @@ func rules() -> void:
 				check(e.who in Levels.PROPHETS and ResourceLoader.exists("res://audio/voz/%s.mp3" % Levels.PROPHETS[e.who].say), "profeta con voz")
 	check(ResourceLoader.exists("res://audio/voz/p_ayuno.mp3"), "voz del ayuno")
 
+	sea_rules()
+	for v in ["q_salvame", "j_dudaste", "j_nombre", "l_legion", "e_jonas"]:
+		check(ResourceLoader.exists("res://audio/voz/%s.mp3" % v), "existe la voz " + v)
+	for l in Levels.ALL:
+		for k in ["say_start", "say_call", "say_bind"]:
+			if l.get(k, "") != "":
+				check(ResourceLoader.exists("res://audio/voz/%s.mp3" % l[k]), "existe la voz " + l[k])
+
 	for l in Levels.ALL:
 		var last := 0.0
 		var seen := []
@@ -396,7 +500,9 @@ func rules() -> void:
 	Progress.won(3, tmp)
 	check(Progress.is_open(4, tmp) and Progress.is_open(2, tmp), "avanzar en Galilea conserva el Desierto")
 	Progress.won(5, tmp)
-	check(Progress.current_world(tmp) == 1, "tras el último nivel no apunta a un mundo inexistente")
+	check(Progress.current_world(tmp) == 2, "al terminar Galilea se abre el mar")
+	Progress.won(8, tmp)
+	check(Progress.current_world(tmp) == 2, "tras el último nivel no apunta a un mundo inexistente")
 	f = FileAccess.open(tmp, FileAccess.WRITE)
 	f.store_string("[mundo1]\nabierto=2\n")
 	f.close()

@@ -8,11 +8,14 @@ const V10 := "Vete, Satanás, que escrito está: Al Señor tu Dios adorarás y �
 const LEPER := "Quiero, sé limpio."
 const PARALYTIC := "Levántate, y toma tu lecho, y vete á tu casa."
 const REBUKE := "Enmudece, y sal de él."
+const COME := "Ven."
+const OUT := "Sal de este hombre, espíritu inmundo."
 const FOLLOW := "Venid en pos de mí, y os haré pescadores de hombres."
 
 const WORLDS := [
 	{"name": "El Desierto", "end": "Mundo 1 completo. Sigue Galilea."},
-	{"name": "Galilea", "end": "Mundo 2 completo. Próximo: el mar y Gadara."},
+	{"name": "Galilea", "end": "Mundo 2 completo. Sigue el mar."},
+	{"name": "El Mar", "end": "Mundo 3 completo. Próximo: el monte y Betania."},
 ]
 const PER_WORLD := 3
 
@@ -44,6 +47,7 @@ const WORDS := {
 const PROPHETS := {
 	"elias": {"name": "Elías", "say": "e_fuego", "ref": "2 Reyes 1:10", "gift": "Fuego del cielo"},
 	"daniel": {"name": "Daniel", "say": "e_leones", "ref": "Daniel 6:22", "gift": "Resiste el mal y suelta leones de luz"},
+	"jonas": {"name": "Jonás", "say": "e_clame", "ref": "Jonás 2:3", "gift": "El gran pez salta del mar"},
 }
 const CROWD_WORDS := ["p_mil", "p_campo", "p_luz"]
 const GIANT_WORDS := ["p_temere", "p_fuerza", "p_herramienta"]
@@ -64,9 +68,14 @@ const UNCLEAN := [
 const ASK_LEPER := {"head": "Un leproso, de rodillas", "ask": "¿Qué le dice Jesús?", "q": "Si quieres, puedes limpiarme.", "qref": "Marcos 1:40", "vq": "q_leproso", "va": "j_leproso", "a": LEPER, "aref": "Marcos 1:41", "others": [PARALYTIC, REBUKE], "cost": 10.0}
 const ASK_PARALYTIC := {"head": "Un paralítico", "ask": "¿Qué le dice Jesús?", "q": "Entonces vinieron á él unos trayendo un paralítico, que era traído por cuatro.", "qref": "Marcos 2:3", "vq": "q_paralitico", "va": "j_paralitico", "a": PARALYTIC, "aref": "Marcos 2:11", "others": [LEPER, FOLLOW], "cost": 10.0}
 
+const ASK_WALK := {"head": "Pedro, desde el barco", "ask": "¿Qué le dice Jesús?", "q": "Señor, si tú eres, manda que yo vaya á ti sobre las aguas.", "qref": "Mateo 14:28", "vq": "q_manda", "va": "j_ven", "a": COME, "aref": "Mateo 14:29", "others": [LEPER, PARALYTIC], "cost": 10.0}
+const LEGION := [
+	{"at": 0.3, "head": "El hombre clama a gran voz", "ask": "¿Qué le ordena Jesús?", "q": "¿Qué tienes conmigo, Jesús, Hijo del Dios Altísimo? Te conjuro por Dios que no me atormentes.", "qref": "Marcos 5:7", "vq": "l_conmigo", "va": "j_sal", "a": OUT, "aref": "Marcos 5:8", "others": [LEPER, FOLLOW], "cost": 25.0},
+]
+
 const ALL := [
 	{
-		"name": "Llevado al desierto", "theme": "day",
+		"name": "Llevado al desierto", "hint": "Desliza el dedo para mover a Jesús", "theme": "day",
 		"say_in": "n1_in", "say_out": ["n1_out"], "say_cast": "j_echo", "boss_words": ["p_potestad", "p_rodilla", "p_abismo"],
 		"intro": "Entonces Jesús fué llevado del Espíritu al desierto, para ser tentado del diablo.", "intro_ref": "Mateo 4:1",
 		"outro": "Porque no nos ha dado Dios el espíritu de temor, sino el de fortaleza, y de amor, y de templanza.", "outro_ref": "2 Timoteo 1:7",
@@ -91,7 +100,7 @@ const ALL := [
 		],
 	},
 	{
-		"name": "Cuarenta días y cuarenta noches", "theme": "dusk",
+		"name": "Cuarenta días y cuarenta noches", "hint": "Acércate a los enfermos para sanarlos", "theme": "dusk",
 		"say_in": "n2_in", "say_out": ["n2_out"], "say_cast": "j_echo", "boss_words": ["p_vencido", "p_potestad", "p_abismo"],
 		"intro": "Y habiendo ayunado cuarenta días y cuarenta noches, después tuvo hambre.", "intro_ref": "Mateo 4:2",
 		"outro": "Porque no tenemos lucha contra sangre y carne; sino contra principados, contra potestades...", "outro_ref": "Efesios 6:12",
@@ -121,7 +130,7 @@ const ALL := [
 		],
 	},
 	{
-		"name": "El tentador", "theme": "night",
+		"name": "El tentador", "hint": "Responde al tentador con la Palabra", "theme": "night",
 		"say_in": "n3_in", "say_out": ["n3_out", "n3_end"], "say_cast": "j_vete_corto", "boss_words": ["p_potestad", "p_rodilla", "p_rayo"],
 		"intro": "Y llegándose á él el tentador, dijo: Si eres Hijo de Dios, di que estas piedras se hagan pan.", "intro_ref": "Mateo 4:3",
 		"outro": "El diablo entonces le dejó: y he aquí los ángeles llegaron y le servían.", "outro_ref": "Mateo 4:11",
@@ -156,7 +165,7 @@ const ALL := [
 		],
 	},
 	{
-		"name": "Pescadores de hombres", "theme": "shore", "music": "galilea",
+		"name": "Pescadores de hombres", "hint": "Acércate a los pescadores para llamarlos", "theme": "shore", "music": "galilea",
 		"say_in": "j_venid", "say_out": ["n4_out"], "say_cast": "j_echo", "boss_words": ["p_potestad", "p_rodilla", "p_abismo"],
 		"intro": "Venid en pos de mí, y os haré pescadores de hombres.", "intro_ref": "Mateo 4:19",
 		"outro": "El pueblo asentado en tinieblas, vió gran luz; y á los sentados en región y sombra de muerte, luz les esclareció.", "outro_ref": "Mateo 4:16",
@@ -188,7 +197,7 @@ const ALL := [
 		],
 	},
 	{
-		"name": "Al ponerse el sol", "theme": "village", "music": "galilea", "disciples": true,
+		"name": "Al ponerse el sol", "hint": "Los discípulos echan la red de luz", "theme": "village", "music": "galilea", "disciples": true,
 		"say_in": "n5_in", "say_out": ["n5_out"], "say_cast": "j_echo", "boss_words": ["p_vencido", "p_potestad", "p_abismo"],
 		"intro": "Y cuando fué la tarde, luego que el sol se puso, traían á él todos los que tenían mal, y endemoniados.", "intro_ref": "Marcos 1:32",
 		"outro": "El mismo tomó nuestras enfermedades, y llevó nuestras dolencias.", "outro_ref": "Mateo 8:17",
@@ -224,7 +233,7 @@ const ALL := [
 		],
 	},
 	{
-		"name": "En la sinagoga", "theme": "synagogue", "music": "battle", "disciples": true, "captive": true,
+		"name": "En la sinagoga", "hint": "Libera al hombre cautivo", "theme": "synagogue", "music": "battle", "disciples": true, "captive": true,
 		"say_in": "n6_in", "say_out": ["n6_out"], "say_cast": "j_enmudece", "boss_words": ["p_vencido", "p_potestad", "p_abismo"],
 		"intro": "Y había en la sinagoga de ellos un hombre con espíritu inmundo, el cual dió voces.", "intro_ref": "Marcos 1:23",
 		"outro": "¿Qué nueva doctrina es ésta, que con potestad aun á los espíritus inmundos manda, y le obedecen?", "outro_ref": "Marcos 1:27",
@@ -257,6 +266,121 @@ const ALL := [
 			{"t": 55.0, "k": "giant", "name": "Malicia espiritual", "hp": 1760.0, "x": -1.6},
 			{"t": 55.1, "k": "giant", "name": "Principado", "hp": 1760.0, "x": 1.6},
 			{"t": 57.0, "k": "boss"},
+		],
+	},
+	{
+		"name": "La gran tormenta", "hard": 1.7, "theme": "storm", "music": "battle", "disciples": true, "boat": true, "finish": "hold",
+		"hint": "Mueve la barca y busca el paso entre las olas", "say_start": "q_perecemos",
+		"say_in": "n7_in", "say_out": ["j_temeis", "n7_out"], "say_cast": "j_calla", "boss_words": ["p_vencido", "p_potestad", "p_abismo"],
+		"intro": "Y se levantó una grande tempestad de viento, y echaba las olas en el barco...", "intro_ref": "Marcos 4:37",
+		"outro": "¿Quién es éste, que aun el viento y la mar le obedecen?", "outro_ref": "Marcos 4:41",
+		"boss": {"name": "Leviatán", "hp": 13500.0, "kind": 6, "orb_every": 2.4, "orbs": 2, "minions": 18, "swell_every": 6.0},
+		"quiz": [],
+		"events": [
+			{"t": 1.0, "k": "gate", "l": ["add", 12], "r": ["add", 6]},
+			{"t": 3.5, "k": "swell", "x": -2.0, "w": 1.5},
+			{"t": 5.0, "k": "wave", "n": 100, "x": 0.5, "w": 3.0},
+			{"t": 8.0, "k": "armor", "p": "espada", "x": 2.0},
+			{"t": 10.0, "k": "swell", "x": 2.2, "w": 1.4},
+			{"t": 13.0, "k": "prophet", "x": -2.0, "who": "jonas"},
+			{"t": 15.0, "k": "wave", "n": 200, "x": 0.0, "w": 3.6},
+			{"t": 18.0, "k": "crest", "x": 0.0},
+			{"t": 20.0, "k": "armor", "p": "escudo", "x": -2.2},
+			{"t": 22.0, "k": "giant", "name": "Potestad", "hp": 950.0, "x": 0.0},
+			{"t": 23.5, "k": "gate", "l": ["pow", 0.5], "r": ["add", 14]},
+			{"t": 26.0, "k": "swell", "x": -2.4, "w": 1.3},
+			{"t": 27.5, "k": "swell", "x": 2.4, "w": 1.3},
+			{"t": 30.0, "k": "wave", "n": 320, "x": 0.0, "w": 3.8},
+			{"t": 33.0, "k": "brute", "n": 7, "x": 0.0, "w": 2.8},
+			{"t": 36.0, "k": "armor", "p": "cinto", "x": 2.2},
+			{"t": 37.0, "k": "prophet", "x": -2.2, "who": "elias"},
+			{"t": 38.5, "k": "crest", "x": 1.5},
+			{"t": 41.0, "k": "gate", "l": ["mul", 0.5], "r": ["mul", 2]},
+			{"t": 42.8, "k": "armor", "p": "coraza", "x": 2.2},
+			{"t": 44.0, "k": "giant", "name": "Gobernador de tinieblas", "hp": 2000.0, "x": 0.0},
+			{"t": 46.0, "k": "swell", "x": 0.0, "w": 1.2},
+			{"t": 48.0, "k": "wave", "n": 420, "x": 0.0, "w": 3.8},
+			{"t": 52.0, "k": "crest", "x": -1.5},
+			{"t": 55.0, "k": "armor", "p": "yelmo", "x": 1.5},
+			{"t": 56.5, "k": "giant", "name": "Malicia espiritual", "hp": 3200.0, "x": 0.0},
+			{"t": 58.0, "k": "boss"},
+		],
+	},
+	{
+		"name": "Sobre las aguas", "hard": 1.7, "theme": "deep", "music": "galilea", "escort": true,
+		"hint": "Jesús camina sobre el mar", "say_start": "j_confiad", "say_call": "",
+		"say_in": "n8_in", "say_out": ["n8_out"], "say_cast": "j_echo", "boss_words": ["p_potestad", "p_rodilla", "p_rayo"],
+		"intro": "Mas á la cuarta vela de la noche, Jesús fué á ellos andando sobre la mar.", "intro_ref": "Mateo 14:25",
+		"outro": "Verdaderamente eres Hijo de Dios.", "outro_ref": "Mateo 14:33",
+		"boss": {"name": "Espíritu del Viento Contrario", "hp": 14500.0, "kind": 7, "orb_every": 2.6, "orbs": 2, "minions": 18, "swell_every": 9.0},
+		"quiz": [],
+		"events": [
+			{"t": 1.0, "k": "gate", "l": ["add", 8], "r": ["pow", 0.5]},
+			{"t": 4.0, "k": "wave", "n": 130, "x": -0.5, "w": 3.2},
+			{"t": 6.5, "k": "crest", "x": 2.0},
+			{"t": 9.0, "k": "armor", "p": "espada", "x": -2.0},
+			{"t": 11.0, "k": "person", "x": 2.2, "call": "Pedro", "ask": ASK_WALK},
+			{"t": 14.0, "k": "wave", "n": 230, "x": 0.0, "w": 3.6},
+			{"t": 17.5, "k": "swell", "x": -2.0, "w": 1.3},
+			{"t": 20.0, "k": "armor", "p": "escudo", "x": 2.2},
+			{"t": 21.5, "k": "gate", "l": ["add", 15], "r": ["add", -12]},
+			{"t": 24.0, "k": "giant", "name": "Potestad", "hp": 1050.0, "x": 0.0},
+			{"t": 25.5, "k": "prophet", "x": 2.2, "who": "jonas"},
+			{"t": 28.0, "k": "crest", "x": -2.0},
+			{"t": 29.6, "k": "crest", "x": 2.0},
+			{"t": 32.0, "k": "sink", "x": -2.4},
+			{"t": 38.0, "k": "armor", "p": "cinto", "x": 2.2},
+			{"t": 39.5, "k": "gate", "l": ["mul", 2], "r": ["mul", 0.5]},
+			{"t": 42.0, "k": "wave", "n": 380, "x": 0.0, "w": 3.8},
+			{"t": 45.5, "k": "brute", "n": 8, "x": 0.0, "w": 3.2},
+			{"t": 48.0, "k": "armor", "p": "coraza", "x": -2.2},
+			{"t": 49.5, "k": "prophet", "x": 2.0, "who": "elias"},
+			{"t": 51.0, "k": "giant", "name": "Gobernador de tinieblas", "hp": 2100.0, "x": 0.0},
+			{"t": 53.0, "k": "swell", "x": 2.2, "w": 1.2},
+			{"t": 55.0, "k": "gate", "l": ["pow", 0.5], "r": ["add", 15]},
+			{"t": 57.0, "k": "armor", "p": "calzado", "x": -2.0},
+			{"t": 58.0, "k": "wave", "n": 430, "x": 0.0, "w": 3.8},
+			{"t": 63.0, "k": "armor", "p": "yelmo", "x": 1.5},
+			{"t": 65.0, "k": "giant", "name": "Principado", "hp": 1700.0, "x": -1.6},
+			{"t": 65.1, "k": "giant", "name": "Malicia espiritual", "hp": 1700.0, "x": 1.6},
+			{"t": 67.0, "k": "boss"},
+		],
+	},
+	{
+		"name": "Legión", "hard": 1.7, "theme": "tombs", "music": "battle", "disciples": true, "captive": true, "finish": "pigs",
+		"hint": "Libera al hombre de los sepulcros", "say_bind": "l_puercos",
+		"say_in": "n9_in", "say_out": ["n9_puercos", "j_casa"], "say_cast": "j_sal", "boss_words": ["p_vencido", "p_potestad", "p_abismo"],
+		"intro": "...le salió al encuentro, de los sepulcros, un hombre con un espíritu inmundo, [...] y ni aun con cadenas le podía alguien atar.", "intro_ref": "Marcos 5:2-3",
+		"outro": "Vete á tu casa, á los tuyos, y cuéntales cuán grandes cosas el Señor ha hecho contigo, y cómo ha tenido misericordia de ti.", "outro_ref": "Marcos 5:19",
+		"boss": {"name": "Legión", "hp": 16500.0, "kind": 8, "orb_every": 2.3, "orbs": 2, "minions": 22, "split": true},
+		"quiz": LEGION,
+		"events": [
+			{"t": 1.0, "k": "gate", "l": ["add", 14], "r": ["pow", 0.5]},
+			{"t": 4.0, "k": "wave", "n": 160, "x": 0.6, "w": 3.2},
+			{"t": 6.5, "k": "armor", "p": "espada", "x": -2.0},
+			{"t": 8.5, "k": "brute", "n": 3, "x": 0.8, "w": 2.0},
+			{"t": 12.0, "k": "gate", "l": ["add", -14], "r": ["add", 16]},
+			{"t": 13.8, "k": "armor", "p": "escudo", "x": 2.2},
+			{"t": 15.0, "k": "wave", "n": 260, "x": 0.0, "w": 3.6},
+			{"t": 18.0, "k": "prophet", "x": -2.0, "who": "daniel"},
+			{"t": 20.0, "k": "giant", "name": "Potestad", "hp": 950.0, "x": 0.0},
+			{"t": 22.0, "k": "person", "x": 2.6},
+			{"t": 24.0, "k": "gate", "l": ["mul", 2], "r": ["mul", 0.5]},
+			{"t": 25.8, "k": "armor", "p": "cinto", "x": -2.2},
+			{"t": 27.0, "k": "wave", "n": 360, "x": 0.0, "w": 3.8},
+			{"t": 31.0, "k": "brute", "n": 6, "x": 0.0, "w": 3.2},
+			{"t": 35.0, "k": "armor", "p": "coraza", "x": 2.0},
+			{"t": 36.0, "k": "giant", "name": "Gobernador de tinieblas", "hp": 1900.0, "x": 0.0},
+			{"t": 37.5, "k": "prophet", "x": 2.2, "who": "elias"},
+			{"t": 39.0, "k": "person", "x": -2.6},
+			{"t": 41.0, "k": "gate", "l": ["pow", 0.5], "r": ["add", 15]},
+			{"t": 42.8, "k": "armor", "p": "calzado", "x": -2.2},
+			{"t": 44.0, "k": "wave", "n": 460, "x": 0.0, "w": 3.8},
+			{"t": 50.0, "k": "brute", "n": 8, "x": 0.0, "w": 3.5},
+			{"t": 55.0, "k": "armor", "p": "yelmo", "x": -1.5},
+			{"t": 57.0, "k": "giant", "name": "Malicia espiritual", "hp": 2100.0, "x": -1.6},
+			{"t": 57.1, "k": "giant", "name": "Principado", "hp": 2100.0, "x": 1.6},
+			{"t": 59.0, "k": "boss"},
 		],
 	},
 ]
