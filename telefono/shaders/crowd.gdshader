@@ -52,7 +52,7 @@ void vertex() {
 
 void fragment() {
 	vec3 c = COLOR.rgb;
-	c = mix(c, vec3(dot(c, vec3(0.33))) * vec3(0.75, 0.8, 0.7), sick * 0.8);
+	c = mix(c, vec3(dot(c, vec3(0.33))) * vec3(0.75, 0.8, 0.7), sick * 0.4);
 	ALBEDO = c;
 	ROUGHNESS = 0.85;
 	float r = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);

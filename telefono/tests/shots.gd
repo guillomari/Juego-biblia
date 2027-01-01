@@ -51,6 +51,7 @@ func _process(_dt: float) -> bool:
 	if n == 24 and lvl == 0:
 		snap("00_titulo")
 	elif n == 32:
+		main._kids = OS.get_cmdline_user_args().has("ninos")
 		main.show_intro(lvl)
 	elif n == 48:
 		snap("01_intro")
@@ -85,6 +86,12 @@ func _process(_dt: float) -> bool:
 			snap("golpe%d" % s.giants[0].max)
 		if cine == "" and s.pickups.size() > 0 and s.pickups[0].z > -9.0 and s.state == "run":
 			snap("pieza%d" % s.armor.size())
+		if s.boss.get("here", false) and cine == "" and s.state == "run" and s.boss.t > 4.0:
+			snap("pelea")
+		if s.rings.size() > 0 and s.rings[0] > -5.0:
+			snap("onda")
+		if s.praying > 0.0 and s.praying < 1.2:
+			snap("orar")
 		if main.world._shield_t < 0.4:
 			snap("escudo")
 		if cine == "boss" and main.world._cine.t > 1.8:

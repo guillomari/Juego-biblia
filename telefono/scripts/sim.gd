@@ -18,7 +18,7 @@ const BRUTE_HP := 26.0
 const BRUTE_SIZE := 2.1
 const NET_CHARGE := 13.0 ## segundos con un discípulo; con cuatro, la mitad
 const NET_REACH := 13.0
-const BOSS_Z := -14.0
+const BOSS_Z := -17.0
 const GIANT_SPEED := 3.6
 const GIANT_REACH := 2.0
 const SHIELD_CHARGE := 9.0
@@ -27,12 +27,20 @@ const SLASH_SPEED := 24.0
 const SLASH_W := 1.7
 const HELP_EVERY := 9.0
 const HELP_BELOW := 25
+const PRAY_CHARGE := 18.0
+const PRAY_TIME := 2.0
+const PRAISE_CHARGE := 22.0
+const PRAISE_TIME := 3.0
+const JUMP_TIME := 0.8
+const RING_EVERY := 6.5
+const RING_SPEED := 9.0
 const ARMOR := ["cinto", "coraza", "calzado", "escudo", "yelmo", "espada"]
 const CELL_W := 0.6
 const COLS := 18
 const ROWS := 64
 
 var level: Dictionary
+var kids := false ## modo Niños: un dedo, todo más suave
 var state := "run" ## run, quiz, bind, won, lost
 var time := 0.0
 var clock := 0.0 ## guion del nivel; se detiene mientras haya un gigante
@@ -68,6 +76,13 @@ var slashes: Array[Dictionary] = []
 var armor: Array[String] = []
 var shield := 0.0 ## 0..1, detiene un golpe cuando está en 1
 var helmet_used := false
+var second_chance := false ## modo Niños: ya se usó
+var pray := 0.4 ## 0..1, lista en 1
+var praise := 0.4
+var praying := 0.0 ## segundos que faltan
+var stun := 0.0 ## enemigos detenidos por la alabanza
+var jump_t := 0.0
+var rings: Array[float] = [] ## ondas del jefe: posición z
 
 var _next := 0
 var _asking := {} ## el enfermo que habló
@@ -80,8 +95,9 @@ var _head := PackedInt32Array()
 var _link := PackedInt32Array()
 
 
-func _init(level_data: Dictionary, rng_seed := 7) -> void:
+func _init(level_data: Dictionary, rng_seed := 7, kids_mode := false) -> void:
 	level = level_data
+	kids = kids_mode
 	_rng.seed = rng_seed
 	_head.resize(COLS * ROWS)
 	if level.get("disciples", false):
@@ -98,6 +114,7 @@ func set_target(x: float) -> void:
 
 func step(dt: float) -> void:
 	dt = minf(dt, 0.05)
+	jump_t = maxf(0.0, jump_t - dt) # también al terminar: nadie queda en el aire
 	if state == "bind":
 		bind_progress = maxf(0.0, bind_progress - 0.16 * dt)
 		return
@@ -106,7 +123,19 @@ func step(dt: float) -> void:
 	time += dt
 	if giants.is_empty():
 		clock += dt
-	player_x = lerpf(player_x, target_x, 1.0 - exp(-16.0 * dt))
+	stun = maxf(0.0, stun - dt)
+	if not kids:
+		pray = minf(1.0, pray + dt / PRAY_CHARGE)
+		praise = minf(1.0, praise + dt / PRAISE_CHARGE)
+	if praying > 0.0:
+		praying -= dt
+		if praying <= 0.0:
+			faith = minf(100.0, faith + 25.0)
+			_add_angels(5)
+			_emit("prayed")
+	else:
+		player_x = lerpf(player_x, target_x, 1.0 - exp(-16.0 * dt))
+	var foe := 0.0 if stun > 0.0 else dt
 	if not disciples.is_empty():
 		net = minf(1.0, net + dt / (NET_CHARGE * (1.0 - 0.125 * disciples.size() + 0.125)))
 	if has("escudo"):
@@ -116,13 +145,16 @@ func step(dt: float) -> void:
 	_move_gates(dt)
 	_move_people(dt)
 	_move_pickups(dt)
-	_move_enemies(dt)
+	_move_enemies(foe)
 	_fire(dt)
 	_move_shots(dt)
 	_move_slashes(dt)
-	_move_giants(dt)
-	_move_boss(dt)
-	_move_orbs(dt)
+	_move_giants(foe)
+	_move_boss(foe)
+	_move_orbs(foe)
+	_move_rings(foe)
+	if kids and net >= 1.0 and _net_useful():
+		cast_net()
 	if state == "run":
 		_check_faith()
 
@@ -139,6 +171,12 @@ func _check_faith() -> void:
 		faith = 40.0
 		_emit("saved")
 		return
+	if kids and not second_chance:
+		second_chance = true
+		faith = 60.0
+		_add_angels(12)
+		_emit("saved")
+		return
 	faith = 0.0
 	state = "lost"
 	_emit("lost")
@@ -148,7 +186,7 @@ func answer(correct: bool) -> void:
 	if state != "quiz":
 		return
 	if not correct:
-		faith -= question.cost
+		faith -= 0.0 if kids else question.cost
 		_emit("quiz_bad")
 		_check_faith()
 		return
@@ -180,7 +218,7 @@ func cast_net() -> bool:
 				cast_out += 1
 				_emit("pop", {"x": ex[i], "z": ez[i], "bad": false})
 				_remove_enemy(i)
-	if not boss.is_empty() and boss.here and absf(boss.x - player_x) < width + 1.0:
+	if not boss.is_empty() and boss.here and absf(boss.x - player_x) < width + 2.0:
 		_hit_boss(boss.max * 0.05)
 	for i in range(giants.size() - 1, -1, -1):
 		if giants[i].z > -NET_REACH - 2.0 and absf(giants[i].x - player_x) < width + 0.8:
@@ -188,10 +226,53 @@ func cast_net() -> bool:
 	return true
 
 
+func _net_useful() -> bool:
+	var near := 0
+	for i in ex.size():
+		if ez[i] > -9.0 and absf(ex[i] - player_x) < 2.5:
+			near += 1
+	for g in giants:
+		if g.z > -NET_REACH:
+			near += 99
+	return near > 10 or boss.get("here", false)
+
+
+## Quieto unos segundos; al terminar vuelven la fe y los ángeles.
+func start_prayer() -> bool:
+	if kids or state != "run" or pray < 1.0 or jump_t > 0.0:
+		return false
+	pray = 0.0
+	praying = PRAY_TIME
+	_emit("pray")
+	return true
+
+
+func start_praise() -> bool:
+	if kids or state != "run" or praise < 1.0:
+		return false
+	praise = 0.0
+	stun = PRAISE_TIME
+	_emit("praise")
+	return true
+
+
+func jump() -> bool:
+	if kids or state != "run" or jump_t > 0.0 or praying > 0.0:
+		return false
+	jump_t = JUMP_TIME
+	_emit("jump")
+	return true
+
+
+## 0 en el suelo, 1 en lo más alto.
+func height() -> float:
+	return sin(PI * (1.0 - jump_t / JUMP_TIME)) if jump_t > 0.0 else 0.0
+
+
 func tap_bind() -> void:
 	if state != "bind":
 		return
-	bind_progress += 0.085
+	bind_progress += 0.2 if kids else 0.085
 	_emit("bind_tap")
 	if bind_progress >= 1.0:
 		bind_progress = 1.0
@@ -218,14 +299,14 @@ func _spawn() -> void:
 		_next += 1
 		match e.k:
 			"wave":
-				_wave(e.n, e.x, e.w, SPAWN_Z)
+				_wave(ceili(e.n * (0.55 if kids else 1.2)), e.x, e.w, SPAWN_Z)
 			"gate":
 				gates.append({"z": SPAWN_Z, "l": e.l.duplicate(), "r": e.r.duplicate(), "lc": 0.0, "rc": 0.0,
 					"l0": e.l[1], "r0": e.r[1]})
 			"brute":
-				_wave(e.n, e.x, e.w, SPAWN_Z, BRUTE_SIZE)
+				_wave(int(ceil(e.n * 0.55)) if kids else e.n, e.x, e.w, SPAWN_Z, BRUTE_SIZE)
 			"giant":
-				giants.append({"x": e.x, "z": SPAWN_Z, "hp": e.hp, "max": e.hp, "name": e.name, "push": 0.0, "orb": 2.0, "hit": 0.0})
+				giants.append({"x": e.x, "z": SPAWN_Z, "hp": e.hp * _ease(), "max": e.hp * _ease(), "name": e.name, "push": 0.0, "orb": 2.0, "hit": 0.0})
 				_emit("giant", {"name": e.name})
 			"armor":
 				pickups.append({"x": e.x, "z": SPAWN_Z, "piece": e.p})
@@ -234,8 +315,12 @@ func _spawn() -> void:
 					"done": e.get("done", ""), "say": e.get("say", "j_fe"), "call": e.has("call"), "ask": e.get("ask", {})})
 			"boss":
 				var b: Dictionary = level.boss
-				boss = {"x": 0.0, "z": SPAWN_Z, "hp": b.hp, "max": b.hp, "t": 0.0, "orb": b.orb_every, "add": 5.0, "hit": 0.0, "here": false}
+				boss = {"x": 0.0, "z": SPAWN_Z, "hp": b.hp * _ease(), "max": b.hp * _ease(), "ring": 4.0, "t": 0.0, "orb": b.orb_every, "add": 5.0, "hit": 0.0, "here": false}
 				_emit("boss")
+
+
+func _ease() -> float:
+	return 0.4 if kids else 1.3
 
 
 ## En una pelea larga con pocos ángeles llega ayuda: ninguna pelea queda sin salida.
@@ -296,7 +381,7 @@ func _move_people(dt: float) -> void:
 	for i in range(people.size() - 1, -1, -1):
 		var p := people[i]
 		p.z += SCROLL * dt
-		if absf(p.z) < 1.4 and absf(p.x - player_x) < (2.0 if p.get("call", false) else 1.5):
+		if absf(p.z) < 1.4 and absf(p.x - player_x) < (2.5 if kids else 2.0 if p.get("call", false) else 1.5):
 			people.remove_at(i)
 			if not p.get("ask", {}).is_empty():
 				_asking = p
@@ -314,6 +399,7 @@ func _ask(q: Dictionary) -> void:
 	question = q
 	state = "quiz"
 	orbs.clear()
+	rings.clear()
 	_emit("quiz")
 
 
@@ -334,7 +420,7 @@ func _move_pickups(dt: float) -> void:
 	for i in range(pickups.size() - 1, -1, -1):
 		var p := pickups[i]
 		p.z += SCROLL * dt
-		if absf(p.z) < 1.2 and absf(p.x - player_x) < 1.5:
+		if absf(p.z) < 1.2 and absf(p.x - player_x) < (2.5 if kids else 1.5):
 			pickups.remove_at(i)
 			if not has(p.piece):
 				armor.append(p.piece)
@@ -409,7 +495,7 @@ func _move_slashes(dt: float) -> void:
 		for k in range(giants.size() - 1, -1, -1):
 			if giants[k].z <= z0 + GIANT_SPEED * dt and giants[k].z > s.z and absf(giants[k].x - s.x) < SLASH_W + 0.9:
 				_hit_giant(k, _cut(2.0))
-		if not boss.is_empty() and boss.z <= z0 and boss.z > s.z and absf(boss.x - s.x) < SLASH_W + 1.0:
+		if not boss.is_empty() and boss.z <= z0 and boss.z > s.z and absf(boss.x - s.x) < SLASH_W + 2.0:
 			_hit_boss(_cut(2.0))
 			if state != "run":
 				return # _hit_boss ya vació los tajos o abrió una pregunta
@@ -422,6 +508,9 @@ func _hurt(cost_angels: int, cost_faith: float) -> void:
 		shield = 0.0
 		_emit("block")
 		return
+	if kids:
+		cost_angels = ceili(cost_angels * 0.5)
+		cost_faith *= 0.4
 	if has("cinto"): # lo que no llega a un ángel entero se acumula
 		_debt += cost_angels * 0.6
 		cost_angels = int(_debt + 0.001)
@@ -530,7 +619,7 @@ func _move_shots(dt: float) -> void:
 			if d > 0.0 and z1 <= giants[k].z + 0.6 and z0 > giants[k].z - 1.0 and absf(x - giants[k].x) < 1.3:
 				_hit_giant(k, d)
 				d = 0.0
-		if d > 0.0 and not boss.is_empty() and z1 <= boss.z + 0.8 and absf(x - boss.x) < 1.5:
+		if d > 0.0 and not boss.is_empty() and z1 <= boss.z + 0.8 and absf(x - boss.x) < 2.3:
 			_hit_boss(d)
 			if state == "bind":
 				return # _hit_boss ya vació todo
@@ -581,6 +670,7 @@ func _hit_boss(d: float) -> void:
 		boss.hp = 0.0
 		state = "bind"
 		orbs.clear()
+		rings.clear()
 		slashes.clear()
 		for i in ex.size():
 			_emit("pop", {"x": ex[i], "z": ez[i], "bad": false})
@@ -614,7 +704,27 @@ func _move_boss(dt: float) -> void:
 	boss.add -= dt
 	if boss.add <= 0.0:
 		boss.add = 6.0
-		_wave(level.boss.minions, boss.x, 1.6, BOSS_Z - 1.0)
+		_wave(level.boss.minions / (2 if kids else 1), boss.x, 1.6, BOSS_Z - 1.0)
+	if not kids:
+		boss.ring = boss.get("ring", RING_EVERY) - dt
+		if boss.ring <= 0.0:
+			boss.ring = RING_EVERY
+			rings.append(BOSS_Z)
+			_emit("ring")
+
+
+## Ondas que barren todo el ancho: solo se evitan saltando.
+func _move_rings(dt: float) -> void:
+	if state != "run":
+		return
+	for i in range(rings.size() - 1, -1, -1):
+		rings[i] += RING_SPEED * dt
+		if rings[i] >= 0.0 and dt > 0.0:
+			rings.remove_at(i)
+			var hit := height() < 0.3
+			_emit("ring_hit", {"hit": hit})
+			if hit:
+				_hurt(10, 22.0)
 
 
 func _move_orbs(dt: float) -> void:
@@ -622,9 +732,9 @@ func _move_orbs(dt: float) -> void:
 		return
 	for i in range(orbs.size() - 1, -1, -1):
 		var o := orbs[i]
-		o.t += dt / 1.5
+		o.t += dt / (2.2 if kids else 1.5)
 		if o.t >= 1.0:
-			var hit := absf(o.x - player_x) < (0.9 if has("calzado") else 1.25)
+			var hit := absf(o.x - player_x) < (0.9 if has("calzado") or kids else 1.25)
 			_emit("orb_hit", {"x": o.x, "hit": hit})
 			if hit:
 				_hurt(6, 18.0)

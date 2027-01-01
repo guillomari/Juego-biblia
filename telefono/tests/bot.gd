@@ -55,6 +55,15 @@ static func act(s: Sim) -> void:
 				pick = c
 		x = pick
 	s.set_target(x)
+	if s.kids:
+		return
+	for r in s.rings:
+		if r > -4.0:
+			s.jump()
+	if s.pray >= 1.0 and s.rings.is_empty() and s.orbs.is_empty() and (s.faith < 70.0 or s.angels < 30):
+		s.start_prayer()
+	if s.praise >= 1.0 and (best > -7.0 or (giant and s.giants[0].z > -9.0) or s.boss.get("here", false)):
+		s.start_praise()
 	if s.net >= 1.0:
 		var near := 0
 		for i in s.ex.size():

@@ -6,6 +6,8 @@ Mundos listos: **1. El Desierto** y **2. Galilea** (tres niveles cada uno).
 
 ## Cómo se juega
 - **Un dedo:** desliza para mover a Jesús. La luz sale sola.
+- **Modo Niños:** solo un dedo, enemigos más suaves, la Red sale sola y hay una segunda oportunidad.
+- **Modo Aventura:** desliza rápido hacia arriba para saltar las ondas de fuego; **Orar** (quieto 2 s, recupera fe) y **Alabar** (detiene a los enemigos 3 s).
 - **Dos dedos:** acercan o alejan la cámara. En computadora: flechas o ratón, y la rueda.
 - Elige puertas buenas (Oración, Palabra, Ayuno) y evita Temor y Duda.
 - Acércate a los enfermos para sanarlos. Al vencer al jefe, toca rápido para atarlo.

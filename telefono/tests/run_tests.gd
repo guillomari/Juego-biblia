@@ -18,12 +18,12 @@ func bare() -> Sim:
 
 
 ## mode: 0 inmóvil, 1 hábil, 2 torpe (reacciona cada 1.2 s)
-func play(i: int, mode: int, rng_seed := 7, fps := 60.0, quiet := false) -> Sim:
-	var s := Sim.new(Levels.ALL[i], rng_seed)
+func play(i: int, mode: int, rng_seed := 7, fps := 60.0, quiet := false, kids := false) -> Sim:
+	var s := Sim.new(Levels.ALL[i], rng_seed, kids)
 	var peak := 0
 	var min_faith := 100.0
 	for n in 60 * 240:
-		if mode == 1 or (mode == 2 and (n % 72 == 0 or s.state == "quiz" or (s.state == "bind" and n % 10 == 0))):
+		if mode == 1 or (mode >= 2 and (n % (72 if mode == 2 else 120) == 0 or s.state == "quiz" or (s.state == "bind" and n % 10 == 0))):
 			Bot.act(s)
 		elif mode == 0 and s.state in ["bind", "quiz"]:
 			break
@@ -36,7 +36,7 @@ func play(i: int, mode: int, rng_seed := 7, fps := 60.0, quiet := false) -> Sim:
 	if quiet:
 		return s
 	print("      nivel %d %s: %s en %.0fs, ángeles %d, fe %.0f (mín %.0f), sanados %d, máx demonios %d, jefe %s" % [i + 1,
-		["inmóvil", "hábil", "torpe"][mode], s.state, s.time, s.angels, s.faith, min_faith, s.healed, peak, "sí" if not s.boss.is_empty() else "no"])
+		["inmóvil", "hábil", "torpe", "niña"][mode], s.state, s.time, s.angels, s.faith, min_faith, s.healed, peak, "sí" if not s.boss.is_empty() else "no"])
 	return s
 
 
@@ -53,7 +53,7 @@ func _initialize() -> void:
 func difficulty(i: int) -> void:
 	var w := play(i, 1)
 	check(w.state == "won", "nivel %d se puede ganar" % (i + 1))
-	check(w.time > 60.0 and w.time < 170.0, "nivel %d dura entre 1 y 3 minutos" % (i + 1))
+	check(w.time > 60.0 and w.time < 180.0, "nivel %d dura entre 1 y 3 minutos" % (i + 1))
 	if i == 3:
 		check(w.disciples.size() == 4, "se llama a los cuatro discípulos")
 	play(i, 2)
@@ -69,6 +69,12 @@ func difficulty(i: int) -> void:
 					low = minf(low, s.faith)
 	print("      nivel %d, 12 partidas al azar: gana el hábil %d, el torpe %d" % [i + 1, wins[0], wins[1]])
 	check(wins[0] >= 11, "nivel %d no depende de la suerte" % (i + 1))
+	var small := 0
+	for k in 12:
+		if play(i, 3, 100 + k, 60.0, true, true).state == "won":
+			small += 1
+	print("      nivel %d, modo Niños con reacción de 2 s: gana %d de 12" % [i + 1, small])
+	check(small >= 11, "modo Niños al alcance de una niña pequeña")
 	if i == 0:
 		check(wins[1] >= 6, "el nivel 1 perdona a un jugador torpe")
 
@@ -234,6 +240,47 @@ func rules() -> void:
 	for i in 200:
 		s.step(1.0 / 60.0)
 	check(s.state == "bind", "la espada también puede vencer al jefe")
+
+	s = bare()
+	s.angels = 50
+	s.rings.append(-0.05)
+	s.step(0.016)
+	check(s.angels == 40, "la onda golpea a quien no salta")
+	s.jump()
+	for i in 20:
+		s.step(1.0 / 60.0)
+	s.rings.append(-0.05)
+	s.step(0.016)
+	check(s.angels == 40, "saltando se evita la onda")
+	s = bare()
+	s.faith = 50.0
+	check(not s.start_prayer(), "orar necesita recargarse")
+	s.pray = 1.0
+	s.praise = 1.0
+	s.start_prayer()
+	s.set_target(3.0)
+	for i in 60:
+		s.step(1.0 / 60.0)
+	check(s.player_x == 0.0 and s.faith == 50.0, "orando no se mueve")
+	for i in 70:
+		s.step(1.0 / 60.0)
+	check(s.faith == 75.0, "al terminar de orar vuelve la fe")
+	s.giants.append({"x": 0.0, "z": -15.0, "hp": 1e9, "max": 1e9, "name": "Potestad", "push": 0.0, "orb": 99.0, "hit": 0.0})
+	s.start_praise()
+	for i in 60:
+		s.step(1.0 / 60.0)
+	check(s.giants[0].z == -15.0, "la alabanza detiene al gigante")
+	s = Sim.new({"events": [], "quiz": Levels.TEMPTATIONS, "boss": Levels.ALL[2].boss}, 7, true)
+	s.pray = 1.0
+	check(not s.jump() and not s.start_prayer(), "en modo Niños no hay acciones extra")
+	s.disciples.assign(["Pedro"])
+	s.net = 1.0
+	s._wave(30, 0.0, 1.5, -5.0)
+	s.step(0.016)
+	check(s.net < 1.0, "en modo Niños la red sale sola")
+	s.faith = -1.0
+	s.step(0.016)
+	check(s.state == "run" and s.faith == 60.0, "en modo Niños hay segunda oportunidad")
 
 	for l in Levels.ALL:
 		var last := 0.0

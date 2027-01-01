@@ -144,6 +144,47 @@ func _process(_dt: float) -> bool:
 	check(main._light and not main.world._sun.shadow_enabled, "un teléfono lento pasa a gráficos ligeros")
 	main._set_light(false)
 
+	main._kids = false
+	main.show_intro(0)
+	main.start_play()
+	s = main.sim
+	main._process(0.016)
+	main._fingers.clear()
+	touch(0, Vector2(360, 900), true)
+	drag(0, Vector2(360, 900), Vector2(480, 890))
+	check(s.jump_t == 0.0, "mover a los lados no salta")
+	drag(0, Vector2(480, 890), Vector2(485, 760))
+	check(s.jump_t > 0.0, "deslizar hacia arriba salta")
+	s.pray = 1.0
+	s.praise = 1.0
+	s.jump_t = 0.0
+	main._process(0.016)
+	for p in main._powers:
+		if p.b.text in ["Orar", "Alabar"]:
+			var press := InputEventScreenTouch.new()
+			press.index = 1
+			press.pressed = true
+			press.position = p.b.get_global_rect().get_center()
+			root.push_input(press, true)
+	check(s.praying > 0.0 and s.stun > 0.0, "Orar y Alabar responden al segundo dedo")
+	touch(0, Vector2(485, 760), false)
+	s._emit("ring")
+	s._emit("ring_hit", {"hit": true})
+	main._process(0.016)
+
+	main._kids = true
+	main.show_intro(3)
+	main.start_play()
+	s = main.sim
+	s.disciples.assign(["Pedro"])
+	main._process(0.016)
+	check(main._powers.all(func(p: Dictionary) -> bool: return not p.b.visible), "modo Niños sin botones")
+	touch(0, Vector2(360, 900), true)
+	drag(0, Vector2(360, 900), Vector2(360, 700))
+	check(s.kids and s.jump_t == 0.0, "modo Niños: deslizar arriba no hace nada")
+	touch(0, Vector2(360, 700), false)
+	main._kids = false
+
 	main.show_intro(0)
 	main.start_play()
 	main.sim.faith = 0.0

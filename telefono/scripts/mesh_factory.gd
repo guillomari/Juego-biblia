@@ -261,12 +261,17 @@ static func boss(kind: int) -> ArrayMesh:
 	var skin: Color = [Color(0.36, 0.33, 0.45), Color(0.45, 0.09, 0.07), Color(0.42, 0.36, 0.38), Color(0.1, 0.13, 0.22), Color(0.46, 0.5, 0.27), Color(0.4, 0.35, 0.32)][kind]
 	var eye: Color = [Color(0.6, 0.9, 1.0), Color(1.0, 0.72, 0.1), Color(1.0, 0.12, 0.05), Color(0.35, 0.75, 1.0), Color(0.85, 1.0, 0.2), Color(1.0, 0.3, 0.05)][kind]
 	var metal: Color = [Color(0.28, 0.27, 0.36), Color(0.5, 0.33, 0.12), Color(0.45, 0.36, 0.2), Color(0.1, 0.13, 0.22), Color(0.33, 0.29, 0.17), Color(0.2, 0.17, 0.17)][kind]
-	f.robe([[1.5, 0.1], [1.42, 0.33], [1.15, 0.32], [0.95, 0.24], [0.6, 0.32], [0.3, 0.4], [0.02, 0.5]], cloth, 11, 0.17, 44)
+	f.robe([[1.5, 0.1], [1.42, 0.33], [1.15, 0.32], [0.95, 0.24], [0.72, 0.31], [0.52, 0.38], [0.36, 0.45]], cloth, 11, 0.17, 44)
 	f.robe([[1.47, 0.2], [1.42, 0.35], [1.2, 0.375], [0.98, 0.29], [0.94, 0.2]], metal, 4, 0.02, 22, 0.84, STATIC)
 	if kind in [0, 3, 4]: # capucha
 		f.ball(Vector3(0, 1.83, 0.09), Vector3(0.27, 0.3, 0.25), cloth.darkened(0.2), STATIC, 8, 14)
 	f._head(1.76, 1.1, skin, skin.darkened(0.35), false, 14)
 	for s in [-1.0, 1.0]:
+		var leg := LEG_L if s < 0 else LEG_R # patas con garras: se ve que pisa
+		f.tube([Vector3(s * 0.16, 0.75, 0), Vector3(s * 0.18, 0.42, 0.0), Vector3(s * 0.2, 0.2, 0.05), Vector3(s * 0.2, 0.05, -0.02)], [0.1, 0.1, 0.075, 0.085], skin.darkened(0.15), leg, 9)
+		f.ball(Vector3(s * 0.2, 0.055, -0.08), Vector3(0.1, 0.06, 0.14), skin.darkened(0.25), leg, 6, 9)
+		for k in 3:
+			f.tube([Vector3(s * 0.2 + (k - 1) * 0.07, 0.06, -0.17), Vector3(s * 0.2 + (k - 1) * 0.1, 0.0, -0.33)], [0.035, 0.0], Color(0.75, 0.66, 0.5), leg, 5)
 		f.ball(Vector3(s * 0.36, 1.42, 0), Vector3(0.17, 0.14, 0.17), metal, STATIC, 6, 10)
 		f.tube([Vector3(s * 0.38, 1.5, 0), Vector3(s * 0.52, 1.72, 0.02)], [0.06, 0.0], metal.lightened(0.2), STATIC, 6)
 		f.tube([Vector3(s * 0.34, 1.4, 0), Vector3(s * 0.52, 1.1, -0.06), Vector3(s * 0.5, 0.82, -0.26)], [0.1, 0.1, 0.075], skin, ARM_L if s < 0 else ARM_R, 9)

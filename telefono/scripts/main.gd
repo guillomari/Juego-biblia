@@ -29,7 +29,9 @@ var _hint := Label.new()
 var _bind_bar := ProgressBar.new()
 var _hurt_flash := ColorRect.new()
 var _net_button: Button
-var _net_bar := ProgressBar.new()
+var _powers: Array[Dictionary] = [] ## {b, bar, act, charge, shown}
+var _kids := false
+var _swipe := {}
 var _world := 0
 var _armor_row := ArmorRow.new()
 var _light := false
@@ -57,6 +59,7 @@ func _ready() -> void:
 	_build_hud()
 	_world = Progress.current_world()
 	sound.voices = Progress.setting("voces", true)
+	_kids = Progress.setting("ninos", false)
 	_light = Progress.setting("ligero", false)
 	_auto_light = Progress.setting("auto", true)
 	world.set_light(_light)
@@ -75,7 +78,16 @@ func show_title() -> void:
 	var box := _open_panel(false)
 	_text(box, "Camino de Luz", 74, GOLD, TITLE_FONT)
 	_text(box, "Mundo %d · %s" % [_world + 1, Levels.WORLDS[_world].name], 38, CREAM, BOLD_FONT)
-	_gap(box, 230)
+	_gap(box, 130)
+	var modes := HBoxContainer.new()
+	modes.add_theme_constant_override("separation", 16)
+	box.add_child(modes)
+	for k in [true, false]:
+		_button(modes, "Modo Niños" if k else "Modo Aventura", func() -> void:
+			_kids = k
+			Progress.set_setting("ninos", k)
+			show_title(), k == _kids)
+	_text(box, "Un solo dedo, más suave" if _kids else "Saltos, poderes y más dificultad", 30, CREAM, BOLD_FONT)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 16)
 	box.add_child(tabs)
@@ -157,7 +169,7 @@ func show_intro(i: int) -> void:
 	_hud.visible = false
 	var l: Dictionary = Levels.ALL[i]
 	var box := _open_panel()
-	_text(box, "%s · Nivel %d" % [Levels.WORLDS[_world].name, i % Levels.PER_WORLD + 1], 34, CREAM, BOLD_FONT)
+	_text(box, "%s · Nivel %d · %s" % [Levels.WORLDS[_world].name, i % Levels.PER_WORLD + 1, "Niños" if _kids else "Aventura"], 34, CREAM, BOLD_FONT)
 	_text(box, l.name, 50, GOLD, TITLE_FONT)
 	_verse(box, l.intro, l.intro_ref)
 	sound.say(l.say_in)
@@ -171,7 +183,7 @@ func start_play() -> void:
 	won_wait = false
 	_hud.visible = true
 	sound.music(sim.level.get("music", "battle"))
-	hint(["Desliza el dedo para mover a Jesús", "Acércate a los enfermos para sanarlos", "Responde al tentador con la Palabra", "Acércate a los pescadores para llamarlos", "Toca Red para atrapar a los demonios", "Libera al hombre cautivo"][level_index], 4.5)
+	hint(["Desliza el dedo para mover a Jesús", "Acércate a los enfermos para sanarlos", "Responde al tentador con la Palabra", "Acércate a los pescadores para llamarlos", "Los discípulos echan la red de luz", "Libera al hombre cautivo"][level_index], 4.5)
 
 
 func show_pause() -> void:
@@ -198,7 +210,7 @@ func show_quiz(note := "") -> void:
 	_text(box, t.head, 32, CREAM if sick else Color(1.0, 0.5, 0.42), BOLD_FONT)
 	_verse(box, t.q, t.qref)
 	_text(box, note if note else t.ask, 32, Color(1.0, 0.6, 0.5) if note else GOLD, BOLD_FONT)
-	var options: Array = [t.a] + t.others
+	var options: Array = [t.a] + (t.others.slice(0, 1) if sim.kids else t.others)
 	options.shuffle()
 	for o in options:
 		var b := _button(box, o, func() -> void: _answer(o == t.a))
@@ -218,7 +230,7 @@ func _answer(right: bool) -> void:
 		_close_panel()
 		hint(t.aref + ("  ·  +12 ángeles" if boss_asked else ""), 2.5)
 	elif sim.state == "quiz":
-		show_quiz("%s Fe −%d" % [Levels.HINT_BAD, int(t.cost)])
+		show_quiz(Levels.HINT_BAD if sim.kids else "%s Fe −%d" % [Levels.HINT_BAD, int(t.cost)])
 
 
 func show_won() -> void:
@@ -261,7 +273,7 @@ func show_lost() -> void:
 
 
 func _begin_sim(i: int) -> void:
-	sim = Sim.new(Levels.ALL[i], randi())
+	sim = Sim.new(Levels.ALL[i], randi(), _kids)
 	world.start(sim)
 	_fingers.clear()
 	won_wait = false
@@ -310,7 +322,7 @@ func _react(e: Dictionary) -> void:
 			if sim.disciples.size() == 1:
 				sound.say("j_venid")
 			if sim.disciples.size() == 1:
-				hint("Toca Red: los discípulos echan la red de luz", 5.0)
+				hint("Los discípulos echan la red de luz" if sim.kids else "Toca Red: los discípulos echan la red de luz", 5.0)
 		"net":
 			sound.play("net", -2.0)
 		"hurt":
@@ -334,12 +346,29 @@ func _react(e: Dictionary) -> void:
 			sound.play("boom")
 		"slash":
 			sound.play("net", -15.0, 0.05, 1.7)
+		"pray":
+			sound.play("heal", -4.0, 0.05, 0.8)
+			_float("Jesús ora…", GOLD)
+		"prayed":
+			sound.play("gate_good")
+			_float("+Fe  +5 ángeles", GOLD)
+		"praise":
+			sound.play("heal", 0.0, 0.05, 1.3)
+			_float("¡Alabanza!", World.POWER)
+		"jump":
+			sound.play("net", -9.0, 0.05, 1.3)
+		"ring":
+			sound.play("boom", -8.0, 0.05, 0.7)
+			hint("¡Salta! Desliza el dedo hacia arriba", 1.8)
+		"ring_hit":
+			if e.hit:
+				sound.play("boom")
 		"block":
 			sound.play("boom", -4.0, 0.05, 1.6)
 			_float("El escudo te defendió", GOLD)
 		"saved":
 			sound.play("heal")
-			_float("El yelmo te levanta", GOLD)
+			_float("El yelmo te levanta" if sim.helmet_used else "¡Ánimo! Dios te levanta", GOLD)
 		"boss":
 			hint("Se acerca " + sim.level.boss.name, 3.0)
 		"boss_here":
@@ -379,14 +408,19 @@ func _keyboard(dt: float) -> void:
 	var k := Input.get_axis("ui_left", "ui_right")
 	if k != 0.0:
 		sim.set_target(sim.target_x + k * 9.0 * dt)
+	if Input.is_action_just_pressed("ui_up"):
+		sim.jump()
 
 
 ## Los botones de Godot solo oyen al primer dedo; la red se toca con el segundo, sin soltar a Jesús.
 func _input(e: InputEvent) -> void:
-	if screen == "play" and e is InputEventScreenTouch and e.pressed and _net_button.visible \
-			and _net_button.get_global_rect().grow(16.0).has_point(e.position):
-		sim.cast_net()
-		get_viewport().set_input_as_handled()
+	if screen != "play" or not (e is InputEventScreenTouch and e.pressed):
+		return
+	for p in _powers:
+		if p.b.visible and p.b.get_global_rect().grow(8.0).has_point(e.position):
+			p.act.call()
+			get_viewport().set_input_as_handled()
+			return
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -395,11 +429,13 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			_fingers[e.index] = e.position
+			_swipe[e.index] = [e.position, _clock]
 			sim.tap_bind()
 		else:
 			_fingers.erase(e.index)
 	elif e is InputEventScreenDrag and _fingers.has(e.index):
 		if _fingers.size() == 1:
+			_check_swipe(e)
 			var w := get_viewport().get_visible_rect().size.x
 			sim.set_target(sim.target_x + e.relative.x / w * Sim.HALF_W * 2.0 * DRAG_GAIN)
 		elif _fingers.size() == 2:
@@ -410,6 +446,19 @@ func _unhandled_input(e: InputEvent) -> void:
 		_fingers[e.index] = e.position
 	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		world.zoom = clampf(world.zoom + (0.12 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -0.12), 0.0, 1.0)
+
+
+## Deslizar rápido hacia arriba: saltar.
+func _check_swipe(e: InputEventScreenDrag) -> void:
+	var from: Array = _swipe.get(e.index, [e.position, _clock])
+	var d: Vector2 = e.position - from[0]
+	if d.y < -90.0 and absf(d.x) < -d.y:
+		sim.jump()
+		_swipe[e.index] = [e.position, _clock]
+	elif _clock - from[1] > 0.22 or d.y > 0.0:
+		_swipe[e.index] = [e.position, _clock]
+	else:
+		_swipe[e.index] = from
 
 
 func _notification(what: int) -> void:
@@ -477,32 +526,17 @@ func _build_hud() -> void:
 	_bar(_boss_bar, Color(0.82, 0.12, 0.16), 24)
 	_boss_box.add_child(_boss_bar)
 
-	_net_button = _button(_hud, "Red", func() -> void:
-		if screen == "play":
-			sim.cast_net(), true)
-	_net_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_net_button.offset_left = -176
-	_net_button.offset_top = -196
-	_net_button.offset_right = -28
-	_net_button.offset_bottom = -76
-	_net_button.add_theme_stylebox_override("normal", _box(GOLD, CREAM, 4, 60, 10))
-	_net_button.add_theme_stylebox_override("disabled", _box(Color(0.12, 0.08, 0.08, 0.75), GOLD.darkened(0.4), 3, 60, 10))
-	_bar(_net_bar, GOLD, 12)
-	_net_bar.max_value = 1.0
-	_net_bar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_net_bar.offset_left = -164
-	_net_bar.offset_top = -62
-	_net_bar.offset_right = -40
-	_net_bar.offset_bottom = -48
-	_hud.add_child(_net_bar)
+	_net_button = _power("Red", 1.0, 0.0, func() -> void: sim.cast_net(), func() -> float: return sim.net, func() -> bool: return not sim.disciples.is_empty())
+	_power("Orar", 0.0, 0.0, func() -> void: sim.start_prayer(), func() -> float: return sim.pray, func() -> bool: return true)
+	_power("Alabar", 0.0, 1.0, func() -> void: sim.start_praise(), func() -> float: return sim.praise, func() -> bool: return true)
 
 	_style(_hint, 40, CREAM, BOLD_FONT)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.anchor_left = 0.08
 	_hint.anchor_right = 0.92
-	_hint.anchor_top = 0.72
-	_hint.anchor_bottom = 0.8
+	_hint.anchor_top = 0.62
+	_hint.anchor_bottom = 0.68
 	_hud.add_child(_hint)
 	_bar(_bind_bar, GOLD, 36)
 	_bind_bar.anchor_left = 0.14
@@ -512,6 +546,36 @@ func _build_hud() -> void:
 	_bind_bar.offset_bottom = 36
 	_bind_bar.max_value = 1.0
 	_hud.add_child(_bind_bar)
+
+
+## Botón redondo de poder con su barra de recarga. side 0 izquierda, 1 derecha; row 0 abajo.
+func _power(t: String, side: float, row: float, act: Callable, charge: Callable, shown: Callable) -> Button:
+	var b := _button(_hud, t, func() -> void:
+		if screen == "play":
+			act.call(), true)
+	var bar := ProgressBar.new()
+	_bar(bar, GOLD, 12)
+	bar.max_value = 1.0
+	_hud.add_child(bar)
+	for c in [b, bar]:
+		c.anchor_left = side
+		c.anchor_right = side
+		c.anchor_top = 1.0
+		c.anchor_bottom = 1.0
+	var x := 28.0 if side == 0.0 else -176.0
+	var y := -196.0 - row * 160.0
+	b.offset_left = x
+	b.offset_right = x + 148.0
+	b.offset_top = y
+	b.offset_bottom = y + 120.0
+	bar.offset_left = x + 12.0
+	bar.offset_right = x + 136.0
+	bar.offset_top = y + 134.0
+	bar.offset_bottom = y + 148.0
+	b.add_theme_stylebox_override("normal", _box(GOLD, CREAM, 4, 60, 10))
+	b.add_theme_stylebox_override("disabled", _box(Color(0.12, 0.08, 0.08, 0.75), GOLD.darkened(0.4), 3, 60, 10))
+	_powers.append({"b": b, "bar": bar, "act": act, "charge": charge, "shown": shown})
+	return b
 
 
 func _notch() -> float:
@@ -540,10 +604,12 @@ func _refresh_hud(dt: float) -> void:
 		_boss_name.text = sim.level.boss.name
 		_boss_bar.max_value = sim.boss.max
 		_boss_bar.value = sim.boss.hp
-	_net_button.visible = not sim.disciples.is_empty() and sim.state == "run"
-	_net_button.disabled = sim.net < 1.0
-	_net_bar.visible = _net_button.visible and sim.net < 1.0
-	_net_bar.value = sim.net
+	for p in _powers:
+		var v: float = p.charge.call()
+		p.b.visible = not sim.kids and sim.state == "run" and p.shown.call()
+		p.b.disabled = v < 1.0
+		p.bar.visible = p.b.visible and v < 1.0
+		p.bar.value = v
 	_bind_bar.visible = sim.state == "bind"
 	_bind_bar.value = sim.bind_progress
 	_hurt_flash.color.a = move_toward(_hurt_flash.color.a, 0.0, dt * 0.9)
